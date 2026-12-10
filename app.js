@@ -35,9 +35,6 @@ const FOCUS = {
   }
 };
 
-// pristine defaults (used when restoring a backup)
-const FOCUS_DEFAULTS = JSON.parse(JSON.stringify(FOCUS.data));
-
 // LOAD SAVED DATA
 function loadFocusData() {
   try {
@@ -144,7 +141,14 @@ function addFocusTask(title, subject, date, time) {
   };
 
   FOCUS.data.tasks.push(task);
-  refreshFocusUI();
+  saveFocusData();
+  renderFocusTasks();
+  updateFocusProgress();
+  renderFocusSubjects();
+  renderFocusReports();
+  renderFocusCalendar();
+  renderSelectedDateTasks();
+  calculateFocusStreak();
 }
 
 // COMPLETE / UNDO
@@ -154,7 +158,14 @@ function toggleFocusTask(id) {
 
   task.completed = !task.completed;
 
-  refreshFocusUI();
+  saveFocusData();
+  renderFocusTasks();
+  updateFocusProgress();
+  renderFocusSubjects();
+  renderFocusReports();
+  renderFocusCalendar();
+  renderSelectedDateTasks();
+  calculateFocusStreak();
 }
 
 // DELETE TASK
@@ -165,7 +176,14 @@ function deleteFocusTask(id) {
     task => task.id !== id
   );
 
-  refreshFocusUI();
+  saveFocusData();
+  renderFocusTasks();
+  updateFocusProgress();
+  renderFocusSubjects();
+  renderFocusReports();
+  renderFocusCalendar();
+  renderSelectedDateTasks();
+  calculateFocusStreak();
 }
 
 // EDIT TASK
@@ -213,7 +231,14 @@ function saveFocusTaskForm() {
     addFocusTask(title, subject, date, time);
   }
 
-  refreshFocusUI();
+  saveFocusData();
+  renderFocusTasks();
+  updateFocusProgress();
+  renderFocusSubjects();
+  renderFocusReports();
+  renderFocusCalendar();
+  renderSelectedDateTasks();
+  calculateFocusStreak();
 
   getElement("taskForm")?.reset();
 
@@ -336,18 +361,6 @@ function updateFocusProgress() {
   if (bar) bar.style.width = percent + "%";
   if (completedCount) completedCount.textContent = completed;
   if (progressPercent) progressPercent.textContent = percent + "%";
-}
-
-// REFRESH EVERYTHING AFTER A TASK CHANGE
-function refreshFocusUI() {
-  saveFocusData();
-  renderFocusTasks();
-  renderFocusSubjects();
-  renderFocusReports();
-  renderFocusCalendar();
-  renderSelectedDateTasks();
-  updateFocusDashboard();
-  renderFocusBackup();
 }
 
 // INITIAL RENDER
@@ -496,7 +509,6 @@ function selectFocusDate(date) {
 
 // MONTH NAVIGATION
 function changeFocusMonth(amount) {
-  calendarDate.setDate(1);
   calendarDate.setMonth(calendarDate.getMonth() + amount);
   renderFocusCalendar();
 }
@@ -563,6 +575,7 @@ console.log("FOCUS Part 3 loaded successfully.");
 // SUBJECTS
 function renderFocusSubjects() {
   const container = getElement("subjectsContent");
+  if (!container) return;
 
   const subjectSelect = getElement("taskSubject");
 
@@ -573,8 +586,6 @@ function renderFocusSubjects() {
         `<option value="${escapeFocusText(subject)}">${escapeFocusText(subject)}</option>`
       ).join("");
   }
-
-  if (!container) return;
 
   container.innerHTML = FOCUS.data.subjects.map(subject => {
     const tasks = FOCUS.data.tasks.filter(
@@ -638,7 +649,7 @@ function renderFocusProgressGraph() {
       <div class="graph-y-labels"><span>${max}</span><span>${Math.ceil(max / 2)}</span><span>0</span></div>
       <div class="graph-bars">
         ${days.map((day, index) => {
-          const height = day.done ? Math.max(7, day.done / max * 100) : 0;
+          const height = day.total ? Math.max(7, day.done / max * 100) : 3;
           const totalHeight = day.total ? Math.max(7, day.total / max * 100) : 3;
           return `
             <div class="graph-column" style="--bar-delay:${index * 70}ms">
@@ -668,7 +679,6 @@ function renderFocusReports() {
   const now = new Date();
   const weekStart = new Date(now);
   weekStart.setDate(now.getDate() - 6);
-  weekStart.setHours(0, 0, 0, 0);
 
   const weekly = completed.filter(task => {
     const date = new Date(task.date + "T00:00:00");
@@ -746,54 +756,32 @@ getElement("saveNotesBtn")?.addEventListener(
   saveFocusNotes
 );
 
-
-// CUSTOM STOPWATCH + COUNTDOWN
-
+// POMODORO TIMER
 let focusTimerInterval = null;
 let focusSeconds = 25 * 60;
-let focusInitialSeconds = 25 * 60;
-let focusTimerMode = "countdown";
-
-function formatFocusTime(total) {
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-
-  return [h, m, s]
-    .map(v => String(v).padStart(2, "0"))
-    .join(":");
-}
 
 function updateFocusTimerDisplay() {
   const display = getElement("timerDisplay");
-  if (display) {
-    display.textContent = formatFocusTime(focusSeconds);
-  }
+  if (!display) return;
+
+  const minutes = Math.floor(focusSeconds / 60);
+  const seconds = focusSeconds % 60;
+
+  display.textContent =
+    `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
 function startFocusTimer() {
   if (focusTimerInterval) return;
 
-  if (focusTimerMode === "countdown" && focusSeconds <= 0) {
-    focusSeconds = focusInitialSeconds;
-    updateFocusTimerDisplay();
-  }
-
   focusTimerInterval = setInterval(() => {
-    if (focusTimerMode === "countdown") {
+    if (focusSeconds > 0) {
       focusSeconds--;
       updateFocusTimerDisplay();
-
-      if (focusSeconds <= 0) {
-        focusSeconds = 0;
-        pauseFocusTimer();
-        setTimeout(() => showMessage("Time is up! Great work."), 50);
-      }
-      return;
+    } else {
+      pauseFocusTimer();
+      showMessage("Focus session complete! Take a break.");
     }
-
-    focusSeconds++;
-    updateFocusTimerDisplay();
   }, 1000);
 }
 
@@ -804,78 +792,21 @@ function pauseFocusTimer() {
 
 function resetFocusTimer() {
   pauseFocusTimer();
-
-  if (focusTimerMode === "countdown") {
-    focusSeconds = focusInitialSeconds;
-  } else {
-    focusSeconds = 0;
-  }
-
+  focusSeconds = 25 * 60;
   updateFocusTimerDisplay();
 }
 
-function setFocusTimerMode(mode) {
-  pauseFocusTimer();
-  focusTimerMode = mode;
+getElement("timerStart")?.addEventListener(
+  "click", startFocusTimer
+);
 
-  focusInitialSeconds = 25 * 60;
-  focusSeconds = mode === "countdown" ? focusInitialSeconds : 0;
+getElement("timerPause")?.addEventListener(
+  "click", pauseFocusTimer
+);
 
-  getElement("countdownMode")?.classList.toggle("btn-primary", mode === "countdown");
-  getElement("stopwatchMode")?.classList.toggle("btn-primary", mode === "stopwatch");
-
-  const custom = getElement("customTimerSettings");
-  if (custom) {
-    custom.style.display =
-      mode === "countdown" ? "block" : "none";
-  }
-
-  updateFocusTimerDisplay();
-}
-
-function applyCustomFocusTime() {
-  const h = Number(getElement("timerHours")?.value || 0);
-  const m = Number(getElement("timerMinutes")?.value || 0);
-  const s = Number(getElement("timerSeconds")?.value || 0);
-
-  if (
-    !Number.isInteger(h) || !Number.isInteger(m) ||
-    !Number.isInteger(s) || h < 0 || h > 99 ||
-    m < 0 || m > 59 || s < 0 || s > 59
-  ) {
-    showMessage("Please enter a valid time.");
-    return;
-  }
-
-  const total = h * 3600 + m * 60 + s;
-
-  if (total <= 0) {
-    showMessage("Please set a time greater than zero.");
-    return;
-  }
-
-  pauseFocusTimer();
-  focusTimerMode = "countdown";
-  focusInitialSeconds = total;
-  focusSeconds = total;
-  updateFocusTimerDisplay();
-  showMessage("Custom timer is ready!");
-}
-
-function setFocusPreset(minutes) {
-  pauseFocusTimer();
-  focusTimerMode = "countdown";
-  focusInitialSeconds = minutes * 60;
-  focusSeconds = minutes * 60;
-
-  const custom = getElement("customTimerSettings");
-  if (custom) custom.style.display = "block";
-
-  updateFocusTimerDisplay();
-}
-
-updateFocusTimerDisplay();
-
+getElement("timerReset")?.addEventListener(
+  "click", resetFocusTimer
+);
 
 // INITIALIZE
 renderFocusSubjects();
@@ -990,6 +921,51 @@ function addFocusBackButtons() {
   });
 }
 
+// FOCUS TIMER INTERFACE
+function createFocusTimerInterface() {
+  const container = getElement("focusContent");
+  if (!container || getElement("timerDisplay")) return;
+
+  container.innerHTML = `
+    <div class="glass glass-card" style="text-align:center;padding:25px">
+      <p class="page-subtitle">POMODORO FOCUS SESSION</p>
+
+      <h1 id="timerDisplay"
+        style="font-size:55px;margin:25px 0">
+        25:00
+      </h1>
+
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="timerStart">
+          <i class="fa-solid fa-play"></i> Start
+        </button>
+
+        <button class="btn" id="timerPause">
+          <i class="fa-solid fa-pause"></i> Pause
+        </button>
+
+        <button class="btn" id="timerReset">
+          <i class="fa-solid fa-rotate-left"></i> Reset
+        </button>
+      </div>
+    </div>
+  `;
+
+  getElement("timerStart")?.addEventListener(
+    "click", startFocusTimer
+  );
+
+  getElement("timerPause")?.addEventListener(
+    "click", pauseFocusTimer
+  );
+
+  getElement("timerReset")?.addEventListener(
+    "click", resetFocusTimer
+  );
+
+  updateFocusTimerDisplay();
+}
+
 // STREAK
 function calculateFocusStreak() {
   const completedDates = [
@@ -1086,7 +1062,6 @@ function createFocusSettingsPage() {
   }
 
   focusPages.push("settingsPage");
-  addFocusBackButtons();
 
   getElement("settingsThemeBtn")?.addEventListener(
     "click",
@@ -1094,332 +1069,28 @@ function createFocusSettingsPage() {
   );
 }
 
-// TIMER INTERFACE
-function createFocusTimerInterface() {
-  const container = getElement("focusContent");
-  if (!container || getElement("timerDisplay")) return;
-
-  container.innerHTML = `
-    <div class="glass glass-card"
-      style="text-align:center;padding:24px">
-
-      <p class="page-subtitle">YOUR PERSONAL TIMER</p>
-
-      <h1 id="timerDisplay"
-        style="font-size:clamp(38px,10vw,58px);
-        margin:25px 0;font-variant-numeric:tabular-nums">
-        00:25:00
-      </h1>
-
-      <div style="display:flex;gap:10px;
-        justify-content:center;flex-wrap:wrap">
-
-        <button class="btn btn-primary" id="countdownMode">
-          Countdown
-        </button>
-
-        <button class="btn" id="stopwatchMode">
-          Stopwatch
-        </button>
-      </div>
-
-      <div id="customTimerSettings" style="margin-top:22px">
-
-        <p class="page-subtitle">SET YOUR OWN TIME</p>
-
-        <div style="display:flex;gap:8px;
-          justify-content:center;margin:15px 0">
-
-          <input id="timerHours" type="number"
-            min="0" max="99" value="0"
-            placeholder="HH" class="input"
-            style="width:75px;text-align:center">
-
-          <input id="timerMinutes" type="number"
-            min="0" max="59" value="25"
-            placeholder="MM" class="input"
-            style="width:75px;text-align:center">
-
-          <input id="timerSeconds" type="number"
-            min="0" max="59" value="0"
-            placeholder="SS" class="input"
-            style="width:75px;text-align:center">
-        </div>
-
-        <button class="btn btn-primary"
-          id="applyCustomTimer">
-          Set Custom Time
-        </button>
-
-        <p class="page-subtitle" style="margin-top:18px">
-          QUICK PRESETS
-        </p>
-
-        <div style="display:flex;gap:8px;
-          justify-content:center;flex-wrap:wrap">
-
-          <button class="btn" data-preset="25">25 Min</button>
-          <button class="btn" data-preset="45">45 Min</button>
-          <button class="btn" data-preset="60">60 Min</button>
-        </div>
-      </div>
-
-      <div style="display:flex;gap:10px;
-        justify-content:center;flex-wrap:wrap;margin-top:25px">
-
-        <button class="btn btn-primary" id="timerStart">
-          <i class="fa-solid fa-play"></i> Start
-        </button>
-
-        <button class="btn" id="timerPause">
-          <i class="fa-solid fa-pause"></i> Pause
-        </button>
-
-        <button class="btn" id="timerReset">
-          <i class="fa-solid fa-rotate-left"></i> Reset
-        </button>
-      </div>
-    </div>
-  `;
-
-  getElement("timerStart")?.addEventListener(
-    "click", startFocusTimer
-  );
-
-  getElement("timerPause")?.addEventListener(
-    "click", pauseFocusTimer
-  );
-
-  getElement("timerReset")?.addEventListener(
-    "click", resetFocusTimer
-  );
-
-  getElement("applyCustomTimer")?.addEventListener(
-    "click", applyCustomFocusTime
-  );
-
-  getElement("countdownMode")?.addEventListener(
-    "click", () => setFocusTimerMode("countdown")
-  );
-
-  getElement("stopwatchMode")?.addEventListener(
-    "click", () => setFocusTimerMode("stopwatch")
-  );
-
-  container.querySelectorAll("[data-preset]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const minutes = Number(btn.dataset.preset);
-      setFocusPreset(minutes);
-    });
-  });
-
-  updateFocusTimerDisplay();
-}
-
-
-// =====================================
-// FOCUS — BACKUP & RESTORE
-// =====================================
-
-function renderFocusBackup() {
-  const container = getElement("backupContent");
-  if (!container) return;
-
-  const taskCount = FOCUS.data.tasks.length;
-  const last = FOCUS.data.settings.lastBackup;
-  const lastText = last
-    ? new Date(last).toLocaleString("en-US", {
-        day: "numeric", month: "short", year: "numeric",
-        hour: "numeric", minute: "2-digit"
-      })
-    : "Never";
-
-  const canShareFile = typeof navigator.canShare === "function" &&
-    typeof File === "function" &&
-    navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] });
-
-  container.innerHTML = `
-    <p class="page-subtitle">
-      ${taskCount} task${taskCount === 1 ? "" : "s"} saved on this device.<br>
-      Last backup: <strong>${escapeFocusText(lastText)}</strong>
-    </p>
-
-    <div style="display:grid;gap:12px;margin-top:18px">
-      <button class="btn btn-primary" id="exportBackupBtn" type="button">
-        <i class="fa-solid fa-download"></i> Export backup
-      </button>
-
-      ${canShareFile ? `
-        <button class="btn" id="shareBackupBtn" type="button">
-          <i class="fa-solid fa-share-nodes"></i> Share / save to Files
-        </button>` : ""}
-
-      <button class="btn" id="importBackupBtn" type="button">
-        <i class="fa-solid fa-upload"></i> Import backup
-      </button>
-
-      <input id="importBackupInput" type="file"
-        accept="application/json,.json" hidden>
-    </div>
-
-    <p class="page-subtitle" style="margin-top:16px">
-      Importing replaces everything currently in the app.
-      Tip: export a backup before clearing browser data or changing phones.
-    </p>
-  `;
-
-  getElement("exportBackupBtn")?.addEventListener("click", exportFocusBackup);
-  getElement("shareBackupBtn")?.addEventListener("click", shareFocusBackup);
-
-  const input = getElement("importBackupInput");
-  getElement("importBackupBtn")?.addEventListener("click", () => input?.click());
-  input?.addEventListener("change", () => {
-    const file = input.files && input.files[0];
-    if (file) importFocusBackup(file);
-    input.value = "";
-  });
-}
-
-function buildFocusBackupFile() {
-  FOCUS.data.settings.lastBackup = new Date().toISOString();
-  saveFocusData();
-
-  const payload = {
-    app: "FOCUS",
-    version: FOCUS.version,
-    exportedAt: new Date().toISOString(),
-    data: FOCUS.data
-  };
-
-  const name = `focus-backup-${getToday()}.json`;
-  const json = JSON.stringify(payload, null, 2);
-  return { name, json };
-}
-
-function exportFocusBackup() {
-  const { name, json } = buildFocusBackupFile();
-  const blob = new Blob([json], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-
-  renderFocusBackup();
-  showMessage("Backup exported!");
-}
-
-async function shareFocusBackup() {
-  const { name, json } = buildFocusBackupFile();
-  const file = new File([json], name, { type: "application/json" });
-
-  try {
-    await navigator.share({ files: [file], title: "FOCUS backup" });
-    renderFocusBackup();
-  } catch (error) {
-    // user closed the share sheet — nothing to do
-    if (error && error.name !== "AbortError") {
-      console.error("Share failed:", error);
-      showMessage("Could not share the backup. Try Export instead.");
-    }
-  }
-}
-
-function sanitizeFocusBackup(raw) {
-  const source = raw && typeof raw === "object" && raw.data && typeof raw.data === "object"
-    ? raw.data
-    : raw;
-
-  if (!source || typeof source !== "object" || !Array.isArray(source.tasks)) {
-    return null;
-  }
-
-  const tasks = source.tasks
-    .filter(t => t && typeof t === "object" && t.title !== undefined && t.id !== undefined)
-    .map(t => ({
-      id: String(t.id),
-      title: String(t.title),
-      subject: t.subject ? String(t.subject) : "General",
-      date: /^\d{4}-\d{2}-\d{2}$/.test(String(t.date)) ? String(t.date) : getToday(),
-      time: t.time ? String(t.time) : "",
-      completed: Boolean(t.completed),
-      createdAt: t.createdAt ? String(t.createdAt) : new Date().toISOString()
-    }));
-
-  const subjects = Array.isArray(source.subjects) && source.subjects.length
-    ? source.subjects.map(String)
-    : FOCUS_DEFAULTS.subjects.slice();
-
-  return {
-    ...FOCUS_DEFAULTS,
-    tasks,
-    subjects,
-    notes: typeof source.notes === "string" ? source.notes : "",
-    completedDates: Array.isArray(source.completedDates) ? source.completedDates : [],
-    customCategories: Array.isArray(source.customCategories) ? source.customCategories : [],
-    settings: {
-      ...FOCUS_DEFAULTS.settings,
-      ...(source.settings && typeof source.settings === "object" ? source.settings : {})
-    }
-  };
-}
-
-function importFocusBackup(file) {
-  const reader = new FileReader();
-
-  reader.onerror = () => showMessage("Could not read that file.");
-
-  reader.onload = () => {
-    let parsed;
-
-    try {
-      parsed = JSON.parse(reader.result);
-    } catch (error) {
-      showMessage("This is not a valid backup file.");
-      return;
-    }
-
-    const clean = sanitizeFocusBackup(parsed);
-
-    if (!clean) {
-      showMessage("This file is not a FOCUS backup.");
-      return;
-    }
-
-    const ok = confirm(
-      `Restore ${clean.tasks.length} task(s) from this backup?\n` +
-      "Your current data on this device will be replaced."
-    );
-
-    if (!ok) return;
-
-    FOCUS.data = clean;
-    saveFocusData();
-
-    applyFocusTheme();
-    loadFocusNotes();
-    refreshFocusUI();
-    renderFocusBackup();
-
-    showMessage("Backup restored successfully!");
-  };
-
-  reader.readAsText(file);
-}
-
-// =====================================
 // FINAL INITIALIZATION
-// =====================================
-applyFocusTheme();
-createFocusTimerInterface();
-addFocusBackButtons();
-renderFocusBackup();
-updateFocusDashboard();
+function initializeFocusApp() {
+  createFocusSettingsPage();
+  addFocusBackButtons();
+  createFocusTimerInterface();
+
+  applyFocusTheme();
+
+  renderFocusTasks();
+  renderFocusCalendar();
+  renderSelectedDateTasks();
+  renderFocusSubjects();
+  renderFocusReports();
+  loadFocusNotes();
+
+  updateFocusDashboard();
+  updateDailyQuote();
+}
+
+initializeFocusApp();
+
+console.log("FOCUS — All 5 JavaScript parts loaded.");
 
 // =====================================
 // FOCUS — SMART SCROLL ANIMATION
