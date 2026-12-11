@@ -1,4 +1,4 @@
-const CACHE = "focus-v4";
+const CACHE = "focus-v3";
 
 // Each file is cached on its own, so one missing file (e.g. Index.html vs index.html
 // on GitHub Pages) can no longer break the whole service worker — that was why
