@@ -141,14 +141,7 @@ function addFocusTask(title, subject, date, time) {
   };
 
   FOCUS.data.tasks.push(task);
-  saveFocusData();
-  renderFocusTasks();
-  updateFocusProgress();
-  renderFocusSubjects();
-  renderFocusReports();
-  renderFocusCalendar();
-  renderSelectedDateTasks();
-  calculateFocusStreak();
+  refreshFocusUI();
 }
 
 // COMPLETE / UNDO
@@ -158,14 +151,7 @@ function toggleFocusTask(id) {
 
   task.completed = !task.completed;
 
-  saveFocusData();
-  renderFocusTasks();
-  updateFocusProgress();
-  renderFocusSubjects();
-  renderFocusReports();
-  renderFocusCalendar();
-  renderSelectedDateTasks();
-  calculateFocusStreak();
+  refreshFocusUI();
 }
 
 // DELETE TASK
@@ -176,14 +162,7 @@ function deleteFocusTask(id) {
     task => task.id !== id
   );
 
-  saveFocusData();
-  renderFocusTasks();
-  updateFocusProgress();
-  renderFocusSubjects();
-  renderFocusReports();
-  renderFocusCalendar();
-  renderSelectedDateTasks();
-  calculateFocusStreak();
+  refreshFocusUI();
 }
 
 // EDIT TASK
@@ -231,14 +210,7 @@ function saveFocusTaskForm() {
     addFocusTask(title, subject, date, time);
   }
 
-  saveFocusData();
-  renderFocusTasks();
-  updateFocusProgress();
-  renderFocusSubjects();
-  renderFocusReports();
-  renderFocusCalendar();
-  renderSelectedDateTasks();
-  calculateFocusStreak();
+  refreshFocusUI();
 
   getElement("taskForm")?.reset();
 
@@ -363,6 +335,17 @@ function updateFocusProgress() {
   if (progressPercent) progressPercent.textContent = percent + "%";
 }
 
+// REFRESH EVERYTHING AFTER A TASK CHANGE
+function refreshFocusUI() {
+  saveFocusData();
+  renderFocusTasks();
+  renderFocusSubjects();
+  renderFocusReports();
+  renderFocusCalendar();
+  renderSelectedDateTasks();
+  updateFocusDashboard();
+}
+
 // INITIAL RENDER
 renderFocusTasks();
 updateFocusProgress();
@@ -461,6 +444,21 @@ function renderFocusCalendar() {
     "en-US",
     { month: "long", year: "numeric" }
   );
+  let todayButton = getElement("focusCalendarToday");
+  if (!todayButton && title.parentElement) {
+    todayButton = document.createElement("button");
+    todayButton.id = "focusCalendarToday";
+    todayButton.type = "button";
+    todayButton.className = "btn";
+    todayButton.textContent = "Today";
+    title.insertAdjacentElement("afterend", todayButton);
+    todayButton.addEventListener("click", () => {
+      calendarDate = new Date();
+      selectedStudyDate = getToday();
+      renderFocusCalendar();
+      renderSelectedDateTasks();
+    });
+  }
 
   const firstDay = new Date(year, month, 1).getDay();
   const totalDays = new Date(year, month + 1, 0).getDate();
@@ -509,6 +507,7 @@ function selectFocusDate(date) {
 
 // MONTH NAVIGATION
 function changeFocusMonth(amount) {
+  calendarDate.setDate(1);
   calendarDate.setMonth(calendarDate.getMonth() + amount);
   renderFocusCalendar();
 }
@@ -575,7 +574,6 @@ console.log("FOCUS Part 3 loaded successfully.");
 // SUBJECTS
 function renderFocusSubjects() {
   const container = getElement("subjectsContent");
-  if (!container) return;
 
   const subjectSelect = getElement("taskSubject");
 
@@ -586,6 +584,8 @@ function renderFocusSubjects() {
         `<option value="${escapeFocusText(subject)}">${escapeFocusText(subject)}</option>`
       ).join("");
   }
+
+  if (!container) return;
 
   container.innerHTML = FOCUS.data.subjects.map(subject => {
     const tasks = FOCUS.data.tasks.filter(
@@ -649,7 +649,7 @@ function renderFocusProgressGraph() {
       <div class="graph-y-labels"><span>${max}</span><span>${Math.ceil(max / 2)}</span><span>0</span></div>
       <div class="graph-bars">
         ${days.map((day, index) => {
-          const height = day.total ? Math.max(7, day.done / max * 100) : 3;
+          const height = day.done ? Math.max(7, day.done / max * 100) : 0;
           const totalHeight = day.total ? Math.max(7, day.total / max * 100) : 3;
           return `
             <div class="graph-column" style="--bar-delay:${index * 70}ms">
@@ -679,6 +679,7 @@ function renderFocusReports() {
   const now = new Date();
   const weekStart = new Date(now);
   weekStart.setDate(now.getDate() - 6);
+  weekStart.setHours(0, 0, 0, 0);
 
   const weekly = completed.filter(task => {
     const date = new Date(task.date + "T00:00:00");
@@ -756,57 +757,514 @@ getElement("saveNotesBtn")?.addEventListener(
   saveFocusNotes
 );
 
-// POMODORO TIMER
+
+// CUSTOM STOPWATCH + COUNTDOWN + LAP + REMINDERS
 let focusTimerInterval = null;
 let focusSeconds = 25 * 60;
+let focusInitialSeconds = 25 * 60;
+let focusTimerMode = "countdown";
+let focusStopwatchElapsed = 0;
+let focusStopwatchStartedAt = 0;
+let focusLapCount = 0;
+let focusReminderInterval = null;
+
+function formatFocusTime(total) {
+  total = Math.max(0, Math.floor(total));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return [h, m, s].map(v => String(v).padStart(2, "0")).join(":");
+}
 
 function updateFocusTimerDisplay() {
   const display = getElement("timerDisplay");
-  if (!display) return;
-
-  const minutes = Math.floor(focusSeconds / 60);
-  const seconds = focusSeconds % 60;
-
-  display.textContent =
-    `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  if (display) display.textContent = formatFocusTime(focusSeconds);
 }
+
+// =====================================
+// FOCUS — ANDROID APP NOTIFICATIONS (Capacitor)
+// Inside the APK, reminders are handed to Android's own alarm system,
+// so they arrive even when FOCUS is closed, offline, or after a restart.
+// On the website this does nothing and the web notifications are used.
+// =====================================
+const FocusNative = (() => {
+  const cap = window.Capacitor;
+  const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const LN = isNative && cap.Plugins ? cap.Plugins.LocalNotifications : null;
+
+  const TASK_MAX = 700000;          // task ids: 1 – 700000
+  const REMINDER_BASE = 800000;     // repeating reminders: 800000 – 800049
+  const REMINDER_COUNT = 50;
+  const TIMER_ID = 900001;
+  let instantId = 900100;           // instant notifications: 900100 – 900199
+
+  function taskId(task) {
+    let h = 0;
+    for (const ch of String(task.id)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return (Math.abs(h) % TASK_MAX) + 1;
+  }
+
+  async function hasPermission() {
+    if (!LN) return false;
+    try { return (await LN.checkPermissions()).display === "granted"; }
+    catch (e) { return false; }
+  }
+
+  async function requestPermission() {
+    if (!LN) return false;
+    try {
+      let result = await LN.checkPermissions();
+      if (result.display !== "granted") result = await LN.requestPermissions();
+      return result.display === "granted";
+    } catch (e) {
+      console.warn("FOCUS native permission:", e);
+      return false;
+    }
+  }
+
+  async function cancelIds(ids) {
+    if (LN && ids.length) await LN.cancel({ notifications: ids.map(id => ({ id })) });
+  }
+
+  async function schedule(list) {
+    if (LN && list.length) await LN.schedule({ notifications: list });
+  }
+
+  async function syncTasks() {
+    if (!LN || !(await hasPermission())) return;
+    try {
+      const pending = await LN.getPending();
+      await cancelIds(pending.notifications.map(n => n.id).filter(id => id >= 1 && id <= TASK_MAX));
+
+      const now = Date.now();
+      const list = FOCUS.data.tasks
+        .filter(task => !task.completed && task.date && task.time)
+        .map(task => ({ task, at: new Date(`${task.date}T${task.time}`) }))
+        .filter(item => !Number.isNaN(item.at.getTime()) && item.at.getTime() > now + 2000)
+        .slice(0, 200)
+        .map(({ task, at }) => ({
+          id: taskId(task),
+          title: "Study time: " + task.title,
+          body: `${task.subject || "General"} — scheduled for ${task.time}`,
+          schedule: { at, allowWhileIdle: true }
+        }));
+
+      await schedule(list);
+    } catch (e) {
+      console.warn("FOCUS task alarms:", e);
+    }
+  }
+
+  async function scheduleTimer(endAt) {
+    if (!LN || !(await hasPermission())) return;
+    try {
+      await cancelIds([TIMER_ID]);
+      await schedule([{
+        id: TIMER_ID,
+        title: "FOCUS timer finished",
+        body: "Your study session is complete. Great work!",
+        schedule: { at: new Date(endAt), allowWhileIdle: true }
+      }]);
+    } catch (e) { console.warn("FOCUS timer alarm:", e); }
+  }
+
+  async function cancelTimer() {
+    try { await cancelIds([TIMER_ID]); } catch (e) {}
+  }
+
+  async function cancelReminders() {
+    const ids = [];
+    for (let i = 0; i < REMINDER_COUNT; i++) ids.push(REMINDER_BASE + i);
+    try { await cancelIds(ids); } catch (e) {}
+  }
+
+  // Schedules the next 50 reminders; opening the app tops them up again
+  async function scheduleReminders(minutes, message) {
+    if (!LN || !(await hasPermission())) return;
+    await cancelReminders();
+    const now = Date.now();
+    const list = [];
+    for (let i = 0; i < REMINDER_COUNT; i++) {
+      list.push({
+        id: REMINDER_BASE + i,
+        title: "FOCUS reminder",
+        body: message,
+        schedule: { at: new Date(now + (i + 1) * minutes * 60000), allowWhileIdle: true }
+      });
+    }
+    try { await schedule(list); } catch (e) { console.warn("FOCUS reminders:", e); }
+  }
+
+  async function notifyNow(title, body) {
+    if (!LN || !(await hasPermission())) return false;
+    instantId = instantId >= 900199 ? 900100 : instantId + 1;
+    try {
+      await schedule([{ id: instantId, title, body, schedule: { at: new Date(Date.now() + 1000) } }]);
+      return true;
+    } catch (e) {
+      console.warn("FOCUS instant notification:", e);
+      return false;
+    }
+  }
+
+  return {
+    isNative, hasPermission, requestPermission, syncTasks,
+    scheduleTimer, cancelTimer, scheduleReminders, cancelReminders, notifyNow
+  };
+})();
+
+let focusServiceWorkerRegistration = null;
+
+async function registerFocusServiceWorker() {
+  if (FocusNative.isNative || !("serviceWorker" in navigator)) return null;
+
+  try {
+    focusServiceWorkerRegistration = await navigator.serviceWorker.register("./sw.js");
+    await navigator.serviceWorker.ready;
+    return focusServiceWorkerRegistration;
+  } catch (error) {
+    console.warn("FOCUS service worker registration failed:", error);
+    return null;
+  }
+}
+
+// Wait for the service worker, but never hang forever (old bug: if sw.js
+// failed to install, serviceWorker.ready never resolved and no notification appeared)
+function waitForFocusServiceWorker(ms = 3000) {
+  if (!("serviceWorker" in navigator)) return Promise.resolve(null);
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise(resolve => setTimeout(() => resolve(null), ms))
+  ]).catch(() => null);
+}
+
+async function notifyFocus(title, body, tag) {
+  if (FocusNative.isNative) return FocusNative.notifyNow(title, body);
+  if (!("Notification" in window) || Notification.permission !== "granted") return false;
+
+  const options = {
+    body,
+    icon: "./icons/icon-192.png",
+    badge: "./icons/icon-192.png",
+    tag: tag || "focus-" + Date.now(),
+    vibrate: [250, 120, 250],
+    data: { url: "./index.html" }
+  };
+
+  try {
+    const registration =
+      (focusServiceWorkerRegistration && focusServiceWorkerRegistration.active)
+        ? focusServiceWorkerRegistration
+        : await waitForFocusServiceWorker();
+
+    if (registration && registration.showNotification) {
+      await registration.showNotification(title, options);
+      return true;
+    }
+  } catch (error) {
+    console.warn("FOCUS SW notification failed, trying fallback:", error);
+  }
+
+  // Desktop fallback (Android Chrome only allows notifications via the service worker)
+  try {
+    new Notification(title, { body, icon: options.icon, tag: options.tag });
+    return true;
+  } catch (error) {
+    console.warn("FOCUS notification:", error);
+    return false;
+  }
+}
+
+async function testFocusNotification() {
+  const granted = await requestFocusNotificationPermission();
+  if (!granted) return;
+  const shown = await notifyFocus(
+    "Notifications are working",
+    "You will get alerts for timers, reminders and task times.",
+    "focus-test"
+  );
+  if (!shown) showMessage("This browser could not show the notification. Try installing FOCUS or using Chrome.");
+  updateFocusNotifyStatus();
+}
+
+function updateFocusNotifyStatus() {
+  const el = getElement("focusNotifyStatus");
+  if (!el) return;
+  if (FocusNative.isNative) {
+    FocusNative.hasPermission().then(ok => {
+      el.textContent = ok
+        ? "Notifications: on — they also arrive when FOCUS is closed."
+        : "Notifications: off (allow them in Android Settings > Apps > FOCUS).";
+    });
+    return;
+  }
+  if (!("Notification" in window)) { el.textContent = "Notifications: not supported in this browser."; return; }
+  const map = { granted: "on", denied: "blocked (allow them in browser/site settings)", default: "not enabled yet" };
+  el.textContent = "Notifications: " + (map[Notification.permission] || Notification.permission);
+}
+
+async function requestFocusNotificationPermission() {
+  if (FocusNative.isNative) {
+    const ok = await FocusNative.requestPermission();
+    if (ok) FocusNative.syncTasks();
+    else showMessage("Notifications are off. Allow them for FOCUS in Android Settings > Apps > FOCUS > Notifications.");
+    return ok;
+  }
+  if (!("Notification" in window)) {
+    showMessage("This browser does not support notifications.");
+    return false;
+  }
+  if (Notification.permission === "granted") return true;
+  if (Notification.permission === "denied") {
+    showMessage("Notifications are blocked. Allow them in browser settings.");
+    return false;
+  }
+  const permission = await Notification.requestPermission();
+  showMessage(permission === "granted" ? "Notifications enabled!" : "Notification permission was not granted.");
+  return permission === "granted";
+}
+
+let focusEndAt = 0;
 
 function startFocusTimer() {
   if (focusTimerInterval) return;
 
-  focusTimerInterval = setInterval(() => {
-    if (focusSeconds > 0) {
-      focusSeconds--;
-      updateFocusTimerDisplay();
-    } else {
-      pauseFocusTimer();
-      showMessage("Focus session complete! Take a break.");
-    }
-  }, 1000);
+  if (focusTimerMode === "countdown") {
+    if (focusSeconds <= 0) focusSeconds = focusInitialSeconds;
+    focusEndAt = Date.now() + focusSeconds * 1000;
+    if (FocusNative.isNative) FocusNative.scheduleTimer(focusEndAt);
+  } else {
+    focusStopwatchStartedAt = Date.now() - focusStopwatchElapsed * 1000;
+  }
+
+  focusTimerInterval = setInterval(tickFocusTimer, 250);
+  tickFocusTimer();
 }
 
-function pauseFocusTimer() {
+function tickFocusTimer() {
+  if (focusTimerMode === "countdown") {
+    focusSeconds = Math.max(0, Math.ceil((focusEndAt - Date.now()) / 1000));
+    if (focusSeconds === 0) {
+      finishFocusCountdown();
+      return;
+    }
+  } else {
+    focusStopwatchElapsed = Math.floor((Date.now() - focusStopwatchStartedAt) / 1000);
+    focusSeconds = focusStopwatchElapsed;
+  }
+  updateFocusTimerDisplay();
+}
+
+function finishFocusCountdown() {
   clearInterval(focusTimerInterval);
   focusTimerInterval = null;
+  focusEndAt = 0;
+  focusSeconds = 0;
+  updateFocusTimerDisplay();
+
+  // In the Android app the alarm was already scheduled when the timer started
+  if (!FocusNative.isNative) {
+    notifyFocus("FOCUS timer finished", "Your study session is complete. Great work!", "focus-timer");
+  }
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  setTimeout(() => showMessage("Time is up! Great work."), 50);
+}
+
+// When the phone wakes up / you come back to the app, catch up immediately
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && focusTimerInterval) tickFocusTimer();
+});
+
+function pauseFocusTimer() {
+  if (focusTimerInterval) {
+    if (focusTimerMode === "stopwatch") {
+      focusStopwatchElapsed = Math.floor((Date.now() - focusStopwatchStartedAt) / 1000);
+      focusSeconds = focusStopwatchElapsed;
+    } else if (focusEndAt) {
+      focusSeconds = Math.max(0, Math.ceil((focusEndAt - Date.now()) / 1000));
+    }
+  }
+  clearInterval(focusTimerInterval);
+  focusTimerInterval = null;
+  focusEndAt = 0;
+  if (FocusNative.isNative) FocusNative.cancelTimer();
+  updateFocusTimerDisplay();
 }
 
 function resetFocusTimer() {
   pauseFocusTimer();
-  focusSeconds = 25 * 60;
+  focusStopwatchElapsed = 0;
+  focusLapCount = 0;
+  focusSeconds = focusTimerMode === "countdown" ? focusInitialSeconds : 0;
+  const laps = getElement("focusLapList");
+  if (laps) laps.innerHTML = "";
   updateFocusTimerDisplay();
 }
 
-getElement("timerStart")?.addEventListener(
-  "click", startFocusTimer
-);
+function setFocusTimerMode(mode) {
+  pauseFocusTimer();
+  focusTimerMode = mode;
+  focusStopwatchElapsed = 0;
+  focusInitialSeconds = 25 * 60;
+  focusSeconds = mode === "countdown" ? focusInitialSeconds : 0;
+  getElement("countdownMode")?.classList.toggle("btn-primary", mode === "countdown");
+  getElement("stopwatchMode")?.classList.toggle("btn-primary", mode === "stopwatch");
+  const custom = getElement("customTimerSettings");
+  if (custom) custom.style.display = mode === "countdown" ? "block" : "none";
+  const lapBtn = getElement("timerLap");
+  if (lapBtn) lapBtn.style.display = mode === "stopwatch" ? "inline-flex" : "none";
+  updateFocusTimerDisplay();
+}
 
-getElement("timerPause")?.addEventListener(
-  "click", pauseFocusTimer
-);
+function applyCustomFocusTime() {
+  const h = Number(getElement("timerHours")?.value || 0);
+  const m = Number(getElement("timerMinutes")?.value || 0);
+  const s = Number(getElement("timerSeconds")?.value || 0);
+  if (![h, m, s].every(Number.isInteger) || h < 0 || h > 99 || m < 0 || m > 59 || s < 0 || s > 59) {
+    showMessage("Please enter a valid time."); return;
+  }
+  const total = h * 3600 + m * 60 + s;
+  if (total <= 0) { showMessage("Please set a time greater than zero."); return; }
+  pauseFocusTimer();
+  focusTimerMode = "countdown";
+  focusInitialSeconds = total;
+  focusSeconds = total;
+  getElement("countdownMode")?.classList.add("btn-primary");
+  getElement("stopwatchMode")?.classList.remove("btn-primary");
+  updateFocusTimerDisplay();
+  showMessage("Custom timer is ready!");
+}
 
-getElement("timerReset")?.addEventListener(
-  "click", resetFocusTimer
-);
+function setFocusPreset(minutes) {
+  pauseFocusTimer();
+  focusTimerMode = "countdown";
+  focusInitialSeconds = minutes * 60;
+  focusSeconds = minutes * 60;
+  const custom = getElement("customTimerSettings");
+  if (custom) custom.style.display = "block";
+  const h = getElement("timerHours"), m = getElement("timerMinutes"), s = getElement("timerSeconds");
+  if (h) h.value = 0;
+  if (m) m.value = minutes;
+  if (s) s.value = 0;
+  updateFocusTimerDisplay();
+}
+
+function addFocusLap() {
+  if (focusTimerMode !== "stopwatch") return;
+  focusLapCount++;
+  const list = getElement("focusLapList");
+  if (!list) return;
+  const item = document.createElement("div");
+  item.className = "focus-lap-item";
+  item.textContent = `Lap ${focusLapCount} — ${formatFocusTime(focusSeconds)}`;
+  list.prepend(item);
+}
+
+function startFocusReminders() {
+  const enabled = getElement("focusReminderEnabled")?.checked;
+  const minutes = Number(getElement("focusReminderMinutes")?.value || 30);
+  const message = (getElement("focusReminderMessage")?.value || "Time to check your study plan.").trim();
+  if (!enabled) {
+    clearInterval(focusReminderInterval);
+    focusReminderInterval = null;
+    localStorage.setItem("focus_reminders", JSON.stringify({ enabled: false }));
+    if (FocusNative.isNative) FocusNative.cancelReminders();
+    showMessage("Scheduled reminders are off.");
+    return;
+  }
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+    showMessage("Choose a reminder interval from 1 to 1440 minutes."); return;
+  }
+  requestFocusNotificationPermission().then(granted => {
+    if (!granted) return;
+    clearInterval(focusReminderInterval);
+    const settings = { enabled: true, minutes, message };
+    localStorage.setItem("focus_reminders", JSON.stringify(settings));
+    if (FocusNative.isNative) {
+      FocusNative.scheduleReminders(minutes, message);
+      showMessage(`Reminder set every ${minutes} minutes, even when FOCUS is closed.`);
+      return;
+    }
+    focusReminderInterval = setInterval(() => notifyFocus("FOCUS reminder", message), minutes * 60 * 1000);
+    showMessage(`Reminder set every ${minutes} minutes while FOCUS is open.`);
+  });
+}
+
+function restoreFocusReminders() {
+  try {
+    const settings = JSON.parse(localStorage.getItem("focus_reminders") || "{}");
+    if (FocusNative.isNative) {
+      if (settings.enabled && settings.minutes) {
+        const checkbox = getElement("focusReminderEnabled");
+        const interval = getElement("focusReminderMinutes");
+        const msg = getElement("focusReminderMessage");
+        if (checkbox) checkbox.checked = true;
+        if (interval) interval.value = settings.minutes;
+        if (msg) msg.value = settings.message || "";
+        FocusNative.scheduleReminders(settings.minutes, settings.message || "Time to check your study plan.");
+      }
+      return;
+    }
+    if (settings.enabled && settings.minutes && "Notification" in window && Notification.permission === "granted") {
+      const checkbox = getElement("focusReminderEnabled");
+      const interval = getElement("focusReminderMinutes");
+      const msg = getElement("focusReminderMessage");
+      if (checkbox) checkbox.checked = true;
+      if (interval) interval.value = settings.minutes;
+      if (msg) msg.value = settings.message || "";
+      clearInterval(focusReminderInterval);
+      focusReminderInterval = setInterval(() => notifyFocus("FOCUS reminder", settings.message || "Time to check your study plan."), settings.minutes * 60000);
+    }
+  } catch (e) { console.warn("Could not restore reminders", e); }
+}
+
+updateFocusTimerDisplay();
+
+// TASK TIME NOTIFICATIONS
+// Fires once when a task's date + time arrives (while FOCUS is open or in the background)
+function checkFocusTaskReminders() {
+  if (FocusNative.isNative) return; // the Android app uses real alarms instead
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+  let sent = {};
+  try { sent = JSON.parse(localStorage.getItem("focus_task_notified") || "{}"); } catch (e) { sent = {}; }
+
+  const now = Date.now();
+  let changed = false;
+
+  FOCUS.data.tasks.forEach(task => {
+    if (task.completed || !task.date || !task.time) return;
+    const due = new Date(`${task.date}T${task.time}`).getTime();
+    if (Number.isNaN(due)) return;
+
+    const key = `${task.id}@${task.date}T${task.time}`;
+    if (sent[key]) return;
+
+    // notify at the due time, or up to 1 hour late if the phone was asleep
+    if (now >= due && now - due < 60 * 60 * 1000) {
+      notifyFocus(
+        "Study time: " + task.title,
+        `${task.subject || "General"} — scheduled for ${task.time}`,
+        "task-" + task.id
+      );
+      sent[key] = now;
+      changed = true;
+    }
+  });
+
+  // forget entries older than 3 days
+  Object.keys(sent).forEach(k => {
+    if (now - sent[k] > 3 * 24 * 60 * 60 * 1000) { delete sent[k]; changed = true; }
+  });
+
+  if (changed) localStorage.setItem("focus_task_notified", JSON.stringify(sent));
+}
+
+setInterval(checkFocusTaskReminders, 20000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkFocusTaskReminders();
+});
+
 
 // INITIALIZE
 renderFocusSubjects();
@@ -849,10 +1307,15 @@ getElement("addTaskBtn")?.addEventListener(
   openFocusTaskModal
 );
 
-getElement("saveTaskBtn")?.addEventListener(
-  "click",
-  saveFocusTaskForm
-);
+getElement("saveTaskBtn")?.addEventListener("click", () => {
+  const hasTime = !!getElement("taskTime")?.value;
+  saveFocusTaskForm();
+  if (hasTime && (FocusNative.isNative || ("Notification" in window && Notification.permission === "default"))) {
+    requestFocusNotificationPermission().then(checkFocusTaskReminders);
+  } else {
+    checkFocusTaskReminders();
+  }
+});
 
 getElement("closeTaskBtn")?.addEventListener(
   "click",
@@ -919,51 +1382,6 @@ function addFocusBackButtons() {
 
     page.insertBefore(back, page.firstChild);
   });
-}
-
-// FOCUS TIMER INTERFACE
-function createFocusTimerInterface() {
-  const container = getElement("focusContent");
-  if (!container || getElement("timerDisplay")) return;
-
-  container.innerHTML = `
-    <div class="glass glass-card" style="text-align:center;padding:25px">
-      <p class="page-subtitle">POMODORO FOCUS SESSION</p>
-
-      <h1 id="timerDisplay"
-        style="font-size:55px;margin:25px 0">
-        25:00
-      </h1>
-
-      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
-        <button class="btn btn-primary" id="timerStart">
-          <i class="fa-solid fa-play"></i> Start
-        </button>
-
-        <button class="btn" id="timerPause">
-          <i class="fa-solid fa-pause"></i> Pause
-        </button>
-
-        <button class="btn" id="timerReset">
-          <i class="fa-solid fa-rotate-left"></i> Reset
-        </button>
-      </div>
-    </div>
-  `;
-
-  getElement("timerStart")?.addEventListener(
-    "click", startFocusTimer
-  );
-
-  getElement("timerPause")?.addEventListener(
-    "click", pauseFocusTimer
-  );
-
-  getElement("timerReset")?.addEventListener(
-    "click", resetFocusTimer
-  );
-
-  updateFocusTimerDisplay();
 }
 
 // STREAK
@@ -1047,6 +1465,14 @@ function createFocusSettingsPage() {
         </button>
       </div>
 
+      <div style="margin-top:14px">
+        <button class="btn btn-primary" id="settingsNotifyBtn">
+          <i class="fa-solid fa-bell"></i>
+          Enable &amp; test notifications
+        </button>
+        <p class="page-subtitle" id="focusNotifyStatus" style="margin-top:8px"></p>
+      </div>
+
       <p class="page-subtitle" style="margin-top:15px">
         Your study data is stored locally on this device.
       </p>
@@ -1062,35 +1488,194 @@ function createFocusSettingsPage() {
   }
 
   focusPages.push("settingsPage");
+  addFocusBackButtons();
 
   getElement("settingsThemeBtn")?.addEventListener(
     "click",
     toggleFocusTheme
   );
+
+  getElement("settingsNotifyBtn")?.addEventListener("click", testFocusNotification);
+  updateFocusNotifyStatus();
 }
 
+// TIMER INTERFACE
+function createFocusTimerInterface() {
+  const container = getElement("focusContent");
+  if (!container || getElement("timerDisplay")) return;
+
+  container.innerHTML = `
+    <div class="glass glass-card"
+      style="text-align:center;padding:24px">
+
+      <p class="page-subtitle">YOUR PERSONAL TIMER</p>
+
+      <h1 id="timerDisplay"
+        style="font-size:clamp(38px,10vw,58px);
+        margin:25px 0;font-variant-numeric:tabular-nums">
+        00:25:00
+      </h1>
+
+      <div style="display:flex;gap:10px;
+        justify-content:center;flex-wrap:wrap">
+
+        <button class="btn btn-primary" id="countdownMode">
+          Countdown
+        </button>
+
+        <button class="btn" id="stopwatchMode">
+          Stopwatch
+        </button>
+      </div>
+
+      <div id="customTimerSettings" style="margin-top:22px">
+
+        <p class="page-subtitle">SET YOUR OWN TIME</p>
+
+        <div style="display:flex;gap:8px;
+          justify-content:center;margin:15px 0">
+
+          <input id="timerHours" type="number"
+            min="0" max="99" value="0"
+            placeholder="HH" class="input"
+            style="width:75px;text-align:center">
+
+          <input id="timerMinutes" type="number"
+            min="0" max="59" value="25"
+            placeholder="MM" class="input"
+            style="width:75px;text-align:center">
+
+          <input id="timerSeconds" type="number"
+            min="0" max="59" value="0"
+            placeholder="SS" class="input"
+            style="width:75px;text-align:center">
+        </div>
+
+        <button class="btn btn-primary"
+          id="applyCustomTimer">
+          Set Custom Time
+        </button>
+
+        <p class="page-subtitle" style="margin-top:18px">
+          QUICK PRESETS
+        </p>
+
+        <div style="display:flex;gap:8px;
+          justify-content:center;flex-wrap:wrap">
+
+          <button class="btn" data-preset="25">25 Min</button>
+          <button class="btn" data-preset="45">45 Min</button>
+          <button class="btn" data-preset="60">60 Min</button>
+        </div>
+      </div>
+
+      <button class="btn" id="timerLap" style="display:none;margin-top:14px">
+        Record Lap
+      </button>
+      <div id="focusLapList" style="margin-top:12px;text-align:left"></div>
+
+      <div class="glass" style="margin-top:22px;padding:16px;text-align:left">
+        <h3>Time-to-time reminders</h3>
+        <label style="display:flex;gap:8px;align-items:center;margin:10px 0">
+          <input type="checkbox" id="focusReminderEnabled"> Enable reminders
+        </label>
+        <label>Repeat every (minutes)</label>
+        <input class="input" id="focusReminderMinutes" type="number" min="1" max="1440" value="30">
+        <label style="display:block;margin-top:10px">Reminder message</label>
+        <input class="input" id="focusReminderMessage" type="text" maxlength="120" value="Time to check your study plan.">
+        <button class="btn btn-primary" id="saveFocusReminders" style="margin-top:12px">Save Reminder Settings</button>
+        <button class="btn" id="focusTestNotify" style="margin-top:12px;margin-left:6px"><i class="fa-solid fa-bell"></i> Test notification</button>
+        <p class="page-subtitle" style="margin-top:10px">In the FOCUS Android app, alerts arrive even when the app is closed. On the website, they need FOCUS open or in the background.</p>
+      </div>
+
+      <div style="display:flex;gap:10px;
+        justify-content:center;flex-wrap:wrap;margin-top:25px">
+
+        <button class="btn btn-primary" id="timerStart">
+          <i class="fa-solid fa-play"></i> Start
+        </button>
+
+        <button class="btn" id="timerPause">
+          <i class="fa-solid fa-pause"></i> Pause
+        </button>
+
+        <button class="btn" id="timerReset">
+          <i class="fa-solid fa-rotate-left"></i> Reset
+        </button>
+      </div>
+    </div>
+  `;
+
+  getElement("timerStart")?.addEventListener(
+    "click", async () => { await requestFocusNotificationPermission(); startFocusTimer(); }
+  );
+  getElement("timerLap")?.addEventListener("click", addFocusLap);
+  getElement("saveFocusReminders")?.addEventListener("click", startFocusReminders);
+  getElement("focusTestNotify")?.addEventListener("click", testFocusNotification);
+
+  getElement("timerPause")?.addEventListener(
+    "click", pauseFocusTimer
+  );
+
+  getElement("timerReset")?.addEventListener(
+    "click", resetFocusTimer
+  );
+
+  getElement("applyCustomTimer")?.addEventListener(
+    "click", applyCustomFocusTime
+  );
+
+  getElement("countdownMode")?.addEventListener(
+    "click", () => setFocusTimerMode("countdown")
+  );
+
+  getElement("stopwatchMode")?.addEventListener(
+    "click", () => setFocusTimerMode("stopwatch")
+  );
+
+  container.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const minutes = Number(btn.dataset.preset);
+      setFocusPreset(minutes);
+    });
+  });
+
+  updateFocusTimerDisplay();
+  restoreFocusReminders();
+}
+
+
+// =====================================
 // FINAL INITIALIZATION
-function initializeFocusApp() {
-  createFocusSettingsPage();
-  addFocusBackButtons();
-  createFocusTimerInterface();
+// =====================================
+applyFocusTheme();
+registerFocusServiceWorker();
+createFocusTimerInterface();
+addFocusBackButtons();
+updateFocusDashboard();
+checkFocusTaskReminders();
 
-  applyFocusTheme();
+(function initFocusCardReveal() {
+  const all = () => document.querySelectorAll(".glass");
 
-  renderFocusTasks();
-  renderFocusCalendar();
-  renderSelectedDateTasks();
-  renderFocusSubjects();
-  renderFocusReports();
-  loadFocusNotes();
+  if (!("IntersectionObserver" in window)) {
+    all().forEach(card => card.classList.add("focus-in-view"));
+    return;
+  }
 
-  updateFocusDashboard();
-  updateDailyQuote();
-}
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => entry.target.classList.toggle("focus-in-view", entry.isIntersecting));
+  }, { threshold: 0.06 });
 
-initializeFocusApp();
+  const observeAll = () => all().forEach(card => {
+    if (card.dataset.focusObserved) return;
+    card.dataset.focusObserved = "1";
+    observer.observe(card);
+  });
 
-console.log("FOCUS — All 5 JavaScript parts loaded.");
+  observeAll();
+  new MutationObserver(observeAll).observe(document.body, { childList: true, subtree: true });
+})();
 
 // =====================================
 // FOCUS — SMART SCROLL ANIMATION
@@ -1128,80 +1713,27 @@ console.log("FOCUS Smart Scroll Animation Ready");
 
 
 // =====================================
-// FOCUS — PREMIUM LAUNCH / TOUCH / SCROLL MOTION
+// ANDROID APP: keep alarms in sync with your tasks
 // =====================================
-(function initFocusMotion() {
-  document.body.classList.add("focus-booting");
-
-  const splash = document.createElement("div");
-  splash.className = "focus-launch";
-  splash.innerHTML = `
-    <div class="launch-orb"><i class="fa-solid fa-bullseye"></i></div>
-    <strong>FOCUS</strong>
-    <span>YOUR STUDY SPACE</span>
-    <div class="launch-line"><i></i></div>
-  `;
-  document.body.appendChild(splash);
-
-  requestAnimationFrame(() => {
-    setTimeout(() => {
-      splash.classList.add("launch-out");
-      document.body.classList.remove("focus-booting");
-      setTimeout(() => splash.remove(), 650);
-    }, 380);
-  });
-
-  // Touch ripple feedback for tappable controls and cards.
-  document.addEventListener("pointerdown", event => {
-    const target = event.target.closest("button, .calendar-date");
-    if (!target || target.closest(".bottom-nav") && event.pointerType === "mouse") return;
-
-    const rect = target.getBoundingClientRect();
-    const ripple = document.createElement("span");
-    ripple.className = "focus-touch-ripple";
-    ripple.style.left = `${event.clientX - rect.left}px`;
-    ripple.style.top = `${event.clientY - rect.top}px`;
-    target.appendChild(ripple);
-    setTimeout(() => ripple.remove(), 650);
-  }, { passive: true });
-
-  // Cards gently scale up as they enter view while scrolling down,
-  // and scale back when they leave the viewport while scrolling up.
-  const cardSelector = "main .glass, #schedulePage .glass, #subjectsPage .glass, #focusPage .glass, #reportsPage .glass, #notesPage .glass, #namazPage .glass, #backupPage .glass, #achievementsPage .glass";
-  let revealObserver = null;
-  const observedCards = new WeakSet();
-
-  if ("IntersectionObserver" in window) {
-    revealObserver = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        entry.target.classList.toggle("focus-in-view", entry.isIntersecting);
-      });
-    }, { threshold: 0.12, rootMargin: "0px 0px -4% 0px" });
-  }
-
-  const revealCards = () => {
-    document.querySelectorAll(cardSelector).forEach(card => {
-      if (observedCards.has(card)) return;
-      observedCards.add(card);
-      if (revealObserver) revealObserver.observe(card);
-      else card.classList.add("focus-in-view");
-    });
+if (FocusNative.isNative) {
+  const originalRefreshFocusUI = refreshFocusUI;
+  refreshFocusUI = function (...args) {
+    const result = originalRefreshFocusUI.apply(this, args);
+    FocusNative.syncTasks();
+    return result;
   };
 
-  revealCards();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) FocusNative.syncTasks();
+  });
 
-  // Observe newly rendered task/report cards too.
-  let revealQueued = false;
-  const mutationObserver = new MutationObserver(() => {
-    if (revealQueued) return;
-    revealQueued = true;
-    requestAnimationFrame(() => {
-      revealQueued = false;
-      revealCards();
-    });
-  });
-  mutationObserver.observe(document.querySelector(".container") || document.body, {
-    childList: true,
-    subtree: true
-  });
-})();
+  // Ask once on first launch (Android 13+ needs this)
+  setTimeout(async () => {
+    if (await FocusNative.hasPermission()) {
+      FocusNative.syncTasks();
+    } else if (!localStorage.getItem("focus_native_asked")) {
+      localStorage.setItem("focus_native_asked", "1");
+      requestFocusNotificationPermission();
+    }
+  }, 2500);
+}

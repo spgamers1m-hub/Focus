@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,6 +12,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
+
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
 
@@ -20,17 +22,38 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css">
-
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
 
 <body>
 
+<!-- LIVE BACKGROUND -->
+<div class="focus-bg" aria-hidden="true"><span></span><span></span><span></span></div>
+
+<!-- FOCUS PREMIUM LOADING SCREEN -->
+<div id="focusBootScreen">
+  <div class="boot-orbit orbit-one"></div>
+  <div class="boot-orbit orbit-two"></div>
+
+  <div class="boot-logo">
+    <i class="fa-solid fa-bullseye"></i>
+  </div>
+
+  <h1>FOCUS</h1>
+  <p class="boot-subtitle">YOUR PERSONAL STUDY SPACE</p>
+
+  <div class="boot-progress">
+    <div class="boot-progress-fill"></div>
+  </div>
+
+  <p id="bootLoadingText">Preparing your workspace...</p>
+  <small id="bootLoadingPercent">0%</small>
+</div>
+
 <div class="app">
 <div class="container">
 
   <!-- HEADER -->
-
   <header class="header glass">
 
     <div class="logo">
@@ -45,7 +68,6 @@
     </div>
 
     <div style="display:flex;gap:9px">
-
       <button class="icon-btn" id="themeToggle" aria-label="Toggle theme">
         <i class="fa-solid fa-moon"></i>
       </button>
@@ -53,41 +75,28 @@
       <button class="icon-btn" id="settingsBtn" aria-label="Settings">
         <i class="fa-solid fa-gear"></i>
       </button>
-
     </div>
 
   </header>
 
-
   <!-- HOME DASHBOARD -->
-
   <main id="homePage">
 
-    <!-- OVERVIEW -->
-
     <section class="glass glass-panel fade-up">
-
       <p class="page-subtitle" id="todayDate">
         YOUR STUDY DASHBOARD
       </p>
 
-      <h2 class="page-title">
-        Today's Overview
-      </h2>
+      <h2 class="page-title">Today's Overview</h2>
 
       <p class="page-subtitle">
         Plan smart. Study better. Stay focused.
       </p>
-
     </section>
 
-
     <!-- DAILY QUOTE -->
-
     <section class="glass glass-card" style="margin-top:18px">
-
       <div style="display:flex;gap:13px;align-items:center">
-
         <i class="fa-solid fa-quote-left" style="font-size:25px"></i>
 
         <div>
@@ -97,14 +106,10 @@
 
           <p class="page-subtitle">QUOTE OF THE DAY</p>
         </div>
-
       </div>
-
     </section>
 
-
     <!-- STATISTICS -->
-
     <section class="stats-grid" style="margin-top:18px">
 
       <div class="glass stat-card">
@@ -133,32 +138,27 @@
 
     </section>
 
-
     <!-- TODAY'S GOALS -->
-
     <section class="glass glass-panel" style="margin-top:20px">
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-
         <div>
           <h2>Today's Goals</h2>
-          <p class="page-subtitle">Every completed task brings progress.</p>
+          <p class="page-subtitle">
+            Every completed task brings progress.
+          </p>
         </div>
 
         <button class="btn btn-primary" id="addTaskBtn">
           <i class="fa-solid fa-plus"></i>
           Add Task
         </button>
-
       </div>
 
-
       <!-- CIRCULAR PROGRESS -->
-
       <div style="display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap;margin:25px 0">
 
         <div style="position:relative;width:145px;height:145px">
-
           <svg viewBox="0 0 120 120" width="145" height="145">
 
             <circle
@@ -188,47 +188,33 @@
           </svg>
 
           <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
-
             <h2 id="goalPercent">0%</h2>
             <p class="page-subtitle">Completed</p>
-
           </div>
-
         </div>
 
-
         <div style="min-width:130px">
-
           <h3 id="dailyProgressText">0%</h3>
 
-          <p class="page-subtitle">
-            Daily progress
-          </p>
+          <p class="page-subtitle">Daily progress</p>
 
           <div class="progress-track" style="margin-top:12px">
             <div class="progress-fill" id="dailyProgressBar"></div>
           </div>
-
         </div>
 
       </div>
 
-
       <!-- TASK LIST -->
-
       <div id="taskList" style="display:grid;gap:11px;margin-top:15px">
-
         <p class="page-subtitle">
           No tasks yet. Add your first study task!
         </p>
-
       </div>
 
     </section>
 
-
     <!-- QUICK ACCESS -->
-
     <section class="glass glass-panel" style="margin-top:20px">
 
       <h2>Explore Your Space</h2>
@@ -280,23 +266,18 @@
         </button>
 
       </div>
-
     </section>
 
-
     <!-- CALENDAR -->
-
     <section class="glass glass-panel" style="margin-top:20px">
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
-
         <div>
           <h2>My Calendar</h2>
           <p class="page-subtitle">Choose your study date</p>
         </div>
 
         <div style="display:flex;gap:8px">
-
           <button class="icon-btn" id="prevMonth" aria-label="Previous month">
             <i class="fa-solid fa-chevron-left"></i>
           </button>
@@ -304,9 +285,7 @@
           <button class="icon-btn" id="nextMonth" aria-label="Next month">
             <i class="fa-solid fa-chevron-right"></i>
           </button>
-
         </div>
-
       </div>
 
       <h3 id="calendarTitle" style="margin-bottom:17px">
@@ -321,63 +300,44 @@
 
   </main>
 
-
   <!-- SCHEDULE PAGE -->
-
   <section id="schedulePage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">My Schedule</h2>
       <p class="page-subtitle">Daily, weekly and monthly planning.</p>
       <div id="scheduleContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- SUBJECTS PAGE -->
-
   <section id="subjectsPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">My Subjects</h2>
       <p class="page-subtitle">Manage your subjects and chapters.</p>
       <div id="subjectsContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- FOCUS PAGE -->
-
   <section id="focusPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">Focus Room</h2>
       <p class="page-subtitle">Your personal distraction-free study space.</p>
       <div id="focusContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- REPORTS PAGE -->
-
   <section id="reportsPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">Study Reports</h2>
       <p class="page-subtitle">Track your study journey.</p>
       <div id="reportsContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- NOTES PAGE -->
-
   <section id="notesPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">My Notes</h2>
       <p class="page-subtitle">Keep your personal study notes.</p>
@@ -392,60 +352,42 @@
       <button class="btn btn-primary" id="saveNotesBtn" style="margin-top:12px">
         Save Notes
       </button>
-
     </div>
-
   </section>
 
-
   <!-- NAMAZ PAGE -->
-
   <section id="namazPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">Namaz Schedule</h2>
       <p class="page-subtitle">Keep your daily prayer schedule.</p>
       <div id="namazContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- BACKUP PAGE -->
-
   <section id="backupPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">Backup & Restore</h2>
       <p class="page-subtitle">Keep your study data safe.</p>
       <div id="backupContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- ACHIEVEMENTS PAGE -->
-
   <section id="achievementsPage" hidden>
-
     <div class="glass glass-panel">
       <h2 class="page-title">Achievements</h2>
       <p class="page-subtitle">Celebrate your study milestones.</p>
       <div id="achievementsContent" style="margin-top:20px"></div>
     </div>
-
   </section>
 
-
   <!-- CREDIT -->
-
   <p class="page-subtitle" style="text-align:center;margin:22px 0 16px;opacity:.7">
     Made by Jibon
   </p>
 
-
   <!-- NAVIGATION -->
-
   <nav class="bottom-nav">
 
     <button class="nav-item active" data-page="homePage">
@@ -483,9 +425,7 @@
 </div>
 </div>
 
-
 <!-- TASK MODAL -->
-
 <div id="taskModal" hidden>
 
   <div class="glass glass-panel"
@@ -534,12 +474,77 @@
 
 </div>
 
-
+<!-- MAIN APP JAVASCRIPT -->
 <script src="app.js"></script>
+
+<!-- LOADING SCREEN CONTROLLER -->
 <script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(console.error));
+(() => {
+  const screen = document.getElementById("focusBootScreen");
+  if (!screen) return;
+
+  const percent = document.getElementById("bootLoadingPercent");
+  const loadingText = document.getElementById("bootLoadingText");
+  const fill = screen.querySelector(".boot-progress-fill");
+
+  const messages = [
+    "Preparing your workspace...",
+    "Loading study dashboard...",
+    "Organizing your subjects...",
+    "Almost ready..."
+  ];
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const MIN_TIME = reduceMotion ? 300 : 1400;   // short, but long enough to see
+  const MAX_TIME = 4000;                       // never stuck longer than this
+  const start = performance.now();
+  let progress = 0;
+  let finished = false;
+
+  function setProgress(value) {
+    progress = value;
+    if (fill) fill.style.width = value + "%";
+    if (percent) percent.textContent = Math.round(value) + "%";
+    if (loadingText) loadingText.textContent = messages[Math.min(3, Math.floor(value / 25))];
   }
+
+  // eases toward 90% while waiting, then jumps smoothly to 100%
+  const timer = setInterval(() => {
+    if (progress < 90) setProgress(Math.min(90, progress + (90 - progress) * 0.12 + 0.8));
+  }, 110);
+
+  function finishLoading() {
+    if (finished) return;
+    finished = true;
+
+    const wait = Math.max(0, MIN_TIME - (performance.now() - start));
+
+    setTimeout(() => {
+      clearInterval(timer);
+      setProgress(100);
+      if (loadingText) loadingText.textContent = "Ready to focus!";
+
+      setTimeout(() => {
+        screen.classList.add("boot-hidden");
+        document.body.classList.remove("focus-booting");
+        setTimeout(() => screen.remove(), 700);
+      }, 280);
+    }, wait);
+  }
+
+  // App is ready once the page is parsed and the icon fonts are in
+  // (no longer waits for every CDN file, which froze it offline)
+  const fontsReady = document.fonts && document.fonts.ready
+    ? document.fonts.ready
+    : Promise.resolve();
+
+  Promise.race([
+    fontsReady,
+    new Promise(resolve => setTimeout(resolve, 2500))
+  ]).then(finishLoading);
+
+  setTimeout(finishLoading, MAX_TIME);
+})();
 </script>
 
 </body>
