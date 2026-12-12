@@ -15,6 +15,8 @@ on:
       - "alarm.*"
       - "task.*"
       - "timer.*"
+      - "stopwatch.*"
+      - "schedule.*"
       - "*.png"
       - ".github/workflows/build-apk.yml"
 
@@ -128,18 +130,38 @@ jobs:
             rm -rf $RES/mipmap-anydpi-v26
           fi
 
-      # Two ringtones: task.* (task time) and timer.* (timer + stopwatch).
-      # Add your own files named task.mp3 / timer.mp3 (wav, ogg, m4a also work).
-      # If you add none, two built-in sounds are made:  beep alarm  and  bell chime.
+      # ffmpeg is needed to convert your own sound files
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      # Four ringtones, each with its own file name:
+      #   task.*       -> task time        (raw name: task_alarm)
+      #   timer.*      -> timer            (raw name: timer_alarm)
+      #   stopwatch.*  -> stopwatch        (raw name: stopwatch_alarm)
+      #   schedule.*   -> schedule         (raw name: schedule_alarm)
+      # Upload your own file (mp3, wav, ogg or m4a) with that exact name and it is used.
+      # Any sound you do NOT upload gets a built-in sound instead.
       - name: Sounds
         run: |
           RAW=android/app/src/main/res/raw
           mkdir -p $RAW
           pick() { for f in "$@"; do if [ -f "$f" ]; then echo "$f"; return; fi; done; }
-          TASK_SRC=$(pick task.wav task.mp3 task.ogg task.m4a alarm.wav alarm.mp3 alarm.ogg alarm.m4a)
-          TIMER_SRC=$(pick timer.wav timer.mp3 timer.ogg timer.m4a)
-          if [ -n "$TASK_SRC" ]; then echo "Task sound: $TASK_SRC"; ffmpeg -y -loglevel error -i "$TASK_SRC" -t 30 -ar 22050 -ac 1 $RAW/task_alarm.wav; fi
-          if [ -n "$TIMER_SRC" ]; then echo "Timer sound: $TIMER_SRC"; ffmpeg -y -loglevel error -i "$TIMER_SRC" -t 30 -ar 22050 -ac 1 $RAW/timer_alarm.wav; fi
+          convert_sound() {
+            NAME=$1; shift
+            SRC=$(pick "$@")
+            if [ -n "$SRC" ]; then
+              echo "$NAME sound: $SRC"
+              ffmpeg -y -loglevel error -i "$SRC" -t 30 -ar 22050 -ac 1 "$RAW/${NAME}_alarm.wav" || { rm -f "$RAW/${NAME}_alarm.wav"; echo "Could not convert $SRC, built-in $NAME sound is used"; }
+            else
+              echo "$NAME sound: built-in"
+            fi
+          }
+          convert_sound task task.wav task.mp3 task.ogg task.m4a alarm.wav alarm.mp3 alarm.ogg alarm.m4a
+          convert_sound timer timer.wav timer.mp3 timer.ogg timer.m4a
+          convert_sound stopwatch stopwatch.wav stopwatch.mp3 stopwatch.ogg stopwatch.m4a
+          convert_sound schedule schedule.wav schedule.mp3 schedule.ogg schedule.m4a
           python3 - <<'PY'
           import wave, struct, math, os
           rate = 22050
@@ -150,40 +172,69 @@ jobs:
               w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
               w.writeframes(bytes(frames)); w.close()
 
-          # beep alarm for task time
-          if not os.path.exists(RAW + 'task_alarm.wav'):
-              frames = bytearray()
-              def tone(freq, dur, vol=0.6):
-                  n = int(rate * dur)
-                  for i in range(n):
-                      env = min(1, i / (rate * 0.01), (n - i) / (rate * 0.02))
-                      v = int(32767 * vol * env * math.sin(2 * math.pi * freq * i / rate))
-                      frames.extend(struct.pack('<h', v))
-              def silence(dur):
-                  frames.extend(b'\x00\x00' * int(rate * dur))
-              while len(frames) / 2 / rate < 30:
-                  for f in (988, 1318, 988, 1318):
-                      tone(f, 0.16)
-                      silence(0.07)
-                  silence(0.55)
-              save('task_alarm.wav', frames)
+          def length(frames):
+              return len(frames) / 2 / rate
 
-          # soft bell chime for timer / stopwatch
-          if not os.path.exists(RAW + 'timer_alarm.wav'):
-              frames = bytearray()
-              def bell(freq, dur=0.9, vol=0.55):
-                  n = int(rate * dur)
-                  for i in range(n):
-                      t = i / rate
-                      env = math.exp(-4.2 * t) * min(1, i / (rate * 0.004))
-                      s = math.sin(2 * math.pi * freq * t) + 0.35 * math.sin(2 * math.pi * freq * 2.76 * t)
-                      frames.extend(struct.pack('<h', int(32767 * vol * env * s / 1.35)))
-              while len(frames) / 2 / rate < 20:
+          def silence(frames, dur):
+              frames.extend(b'\x00\x00' * int(rate * dur))
+
+          def tone(frames, freq, dur, vol=0.6):
+              n = int(rate * dur)
+              for i in range(n):
+                  env = min(1, i / (rate * 0.01), (n - i) / (rate * 0.02))
+                  v = int(32767 * vol * env * math.sin(2 * math.pi * freq * i / rate))
+                  frames.extend(struct.pack('<h', v))
+
+          def bell(frames, freq, dur=0.9, vol=0.55):
+              n = int(rate * dur)
+              for i in range(n):
+                  t = i / rate
+                  env = math.exp(-4.2 * t) * min(1, i / (rate * 0.004))
+                  s = math.sin(2 * math.pi * freq * t) + 0.35 * math.sin(2 * math.pi * freq * 2.76 * t)
+                  frames.extend(struct.pack('<h', int(32767 * vol * env * s / 1.35)))
+
+          # task time: fast beep alarm
+          def build_task(frames):
+              while length(frames) < 30:
+                  for f in (988, 1318, 988, 1318):
+                      tone(frames, f, 0.16)
+                      silence(frames, 0.07)
+                  silence(frames, 0.55)
+
+          # timer: soft bell chime
+          def build_timer(frames):
+              while length(frames) < 20:
                   for f in (1047, 1319, 1568, 2093):
-                      bell(f, 0.6)
-                  bell(2093, 1.2)
-                  frames.extend(b'\x00\x00' * int(rate * 1.2))
-              save('timer_alarm.wav', frames)
+                      bell(frames, f, 0.6)
+                  bell(frames, 2093, 1.2)
+                  silence(frames, 1.2)
+
+          # stopwatch: rising three-pulse digital beep
+          def build_stopwatch(frames):
+              while length(frames) < 20:
+                  for f in (784, 988, 1175):
+                      tone(frames, f, 0.12)
+                      silence(frames, 0.05)
+                  tone(frames, 1568, 0.3)
+                  silence(frames, 0.9)
+
+          # schedule: gentle two-note ding-dong
+          def build_schedule(frames):
+              while length(frames) < 20:
+                  bell(frames, 784, 0.9)
+                  bell(frames, 587, 1.4)
+                  silence(frames, 1.6)
+
+          def make(name, builder):
+              if not os.path.exists(RAW + name):
+                  frames = bytearray()
+                  builder(frames)
+                  save(name, frames)
+
+          make('task_alarm.wav', build_task)
+          make('timer_alarm.wav', build_timer)
+          make('stopwatch_alarm.wav', build_stopwatch)
+          make('schedule_alarm.wav', build_schedule)
           PY
           ls -la $RAW
 
