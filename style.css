@@ -1524,3 +1524,164 @@ body.light-mode .focus-bg span:nth-child(3) { opacity: .7; }
 
 /* No blur filter during any entry animation */
 .glass, .task-item { filter: none !important; }
+/* FOCUS UPDATE: calendar marks, scroll zoom, light mode, smooth */
+.calendar { gap: 6px; }
+.calendar-day-label {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--muted);
+  padding: 2px 0 5px;
+}
+.calendar-empty { min-height: 46px; }
+.calendar-date {
+  min-height: 46px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: rgba(255,255,255,.04);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background .2s ease, border-color .2s ease, transform .15s ease;
+}
+.calendar-date:active { transform: scale(.94); }
+.calendar-num { line-height: 1; }
+.calendar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8f95a3;
+}
+.calendar-check { font-size: 9px; line-height: 1; color: #2ecc71; }
+.calendar-date.mark-done { background: rgba(46,204,113,.15); border-color: rgba(46,204,113,.55); }
+.calendar-date.mark-part { background: rgba(245,165,36,.12); border-color: rgba(245,165,36,.45); }
+.calendar-date.mark-part .calendar-dot { background: #f5a524; }
+.calendar-date.mark-miss { background: rgba(255,90,110,.10); border-color: rgba(255,90,110,.35); }
+.calendar-date.mark-miss .calendar-dot { background: #ff5a6e; }
+.calendar-date.mark-plan .calendar-dot { background: #8f95a3; }
+.calendar-date.today { border: 1.5px solid #d93659; }
+.calendar-date.selected {
+  background: linear-gradient(135deg, #d93659, #8f1838);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(217,54,89,.35);
+}
+.calendar-date.selected .calendar-dot { background: #fff; }
+.calendar-date.selected .calendar-check { color: #fff; }
+.calendar-growth { margin-top: 16px; display: grid; gap: 12px; }
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.calendar-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.calendar-legend .lg { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.lg-done { background: #2ecc71; }
+.lg-part { background: #f5a524; }
+.lg-miss { background: #ff5a6e; }
+.lg-plan { background: #8f95a3; }
+.growth-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.growth-stats > div {
+  padding: 11px 6px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255,255,255,.04);
+}
+.growth-stats b { display: block; font-size: 17px; color: var(--text); }
+.growth-stats small { display: block; margin-top: 3px; font-size: 10.5px; color: var(--muted); }
+.growth-trend {
+  padding: 10px 14px;
+  border-radius: 14px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(143,149,163,.14);
+  color: var(--muted);
+}
+.growth-trend.up { background: rgba(46,204,113,.15); color: #2ecc71; }
+.growth-trend.down { background: rgba(255,90,110,.13); color: #ff5a6e; }
+main .glass,#schedulePage .glass,#subjectsPage .glass,#focusPage .glass,
+#reportsPage .glass,#notesPage .glass,#namazPage .glass,#backupPage .glass,
+#achievementsPage .glass,#settingsPage .glass {
+  transform: scale(.93) translateY(14px);
+  opacity: .4;
+  transition: transform .5s cubic-bezier(.22,1,.36,1), opacity .4s ease,
+              border-color .25s ease, box-shadow .25s ease;
+  will-change: transform, opacity;
+}
+main .glass.focus-in-view,#schedulePage .glass.focus-in-view,#subjectsPage .glass.focus-in-view,
+#focusPage .glass.focus-in-view,#reportsPage .glass.focus-in-view,#notesPage .glass.focus-in-view,
+#namazPage .glass.focus-in-view,#backupPage .glass.focus-in-view,
+#achievementsPage .glass.focus-in-view,#settingsPage .glass.focus-in-view {
+  transform: none;
+  opacity: 1;
+}
+body.light-mode .glass {
+  background: linear-gradient(145deg, rgba(255,255,255,.97), rgba(255,255,255,.80));
+  border-color: rgba(40,40,50,.10);
+  box-shadow: 0 10px 28px rgba(30,30,40,.08), inset 0 1px 0 #fff;
+}
+body.light-mode .glass:hover {
+  box-shadow: 0 14px 34px rgba(30,30,40,.12), inset 0 1px 0 #fff;
+}
+body.light-mode .glass::before { background: none; }
+body.light-mode .logo-icon {
+  background: linear-gradient(145deg, #2a2a31, #6b6e78);
+  color: #fff;
+  box-shadow: 0 5px 16px rgba(30,30,40,.2);
+}
+body.light-mode .icon-btn,
+body.light-mode .btn { background: rgba(255,255,255,.92); color: var(--text); border-color: rgba(40,40,50,.14); }
+body.light-mode .btn-primary { background: linear-gradient(135deg,#222,#666); color: #fff; border-color: transparent; }
+body.light-mode .task-item { background: rgba(255,255,255,.9); border-color: rgba(40,40,50,.10); }
+body.light-mode .task-item:hover { background: #fff; }
+body.light-mode input,
+body.light-mode select,
+body.light-mode textarea,
+body.light-mode .input,
+body.light-mode .textarea,
+body.light-mode .select {
+  background: #fff;
+  color: var(--text);
+  border-color: rgba(40,40,50,.18);
+}
+body.light-mode input:focus,
+body.light-mode select:focus,
+body.light-mode textarea:focus { background: #fff; border-color: rgba(40,40,50,.45); }
+body.light-mode ::placeholder { color: #8a8d98; }
+body.light-mode .progress-track { background: rgba(40,40,50,.10); }
+body.light-mode .graph-bars { background: repeating-linear-gradient(to bottom,transparent 0,transparent 47px,rgba(40,40,50,.09) 48px); }
+body.light-mode .graph-bar-total { background: rgba(40,40,50,.16); }
+body.light-mode .legend-total { background: rgba(40,40,50,.28); }
+body.light-mode .focus-touch-ripple { background: rgba(40,40,50,.16); }
+body.light-mode .calendar-date { background: rgba(40,40,50,.05); color: var(--text); }
+body.light-mode .calendar-date.mark-done { background: rgba(46,204,113,.18); }
+body.light-mode .calendar-date.mark-part { background: rgba(245,165,36,.16); }
+body.light-mode .calendar-date.mark-miss { background: rgba(255,90,110,.13); }
+body.light-mode .calendar-date.selected { background: linear-gradient(135deg, #d93659, #8f1838); color: #fff; }
+body.light-mode .growth-stats > div { background: rgba(40,40,50,.04); }
+body.light-mode .calendar-check { color: #16a34a; }
+body.light-mode .growth-trend.up { color: #16a34a; }
+body.light-mode .growth-trend.down { color: #dc2626; }
+body.light-mode .bottom-nav { background: rgba(255,255,255,.94); border-color: rgba(40,40,50,.10); }
+html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+body { overscroll-behavior-y: none; -webkit-font-smoothing: antialiased; text-rendering: optimizeSpeed; }
+button, .nav-item, .calendar-date, .task-item, a { touch-action: manipulation; }
+.glass { contain: paint; }
+.task-item { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  main .glass,#schedulePage .glass,#subjectsPage .glass,#focusPage .glass,#reportsPage .glass,
+  #notesPage .glass,#namazPage .glass,#backupPage .glass,#achievementsPage .glass,#settingsPage .glass {
+    transform: none !important; opacity: 1 !important;
+  }
+}
