@@ -1,0 +1,273 @@
+name: Build FOCUS Android app
+
+# Runs by itself every time you upload new app files.
+# The finished app appears under "Releases" as FOCUS.apk
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "index.html"
+      - "Index.html"
+      - "app.js"
+      - "style.css"
+      - "manifest.json"
+      - "icons/**"
+      - "alarm.*"
+      - "task.*"
+      - "timer.*"
+      - "stopwatch.*"
+      - "schedule.*"
+      - "*.png"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_USER_HOME: ${{ github.workspace }}/.android-home
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # The same signing key is used for every build, so a new FOCUS.apk
+      # installs over the old one and your data stays.
+      - name: Signing key
+        run: |
+          mkdir -p android-key "$ANDROID_USER_HOME"
+          if [ ! -f android-key/debug.keystore ]; then
+            keytool -genkeypair -v -keystore android-key/debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add android-key/debug.keystore
+            git commit -m "Add FOCUS app signing key"
+            git pull --rebase || true
+            git push || echo "Could not save key this time (build continues)"
+          fi
+          cp android-key/debug.keystore "$ANDROID_USER_HOME/debug.keystore"
+
+      - name: Prepare app files
+        run: |
+          mkdir -p www
+          if [ -f index.html ]; then cp index.html www/index.html; else cp Index.html www/index.html; fi
+          cp app.js style.css manifest.json www/
+          if [ -d icons ]; then cp -r icons www/; fi
+          cp *.png www/ 2>/dev/null || true
+
+      - name: Install Capacitor and offline icons
+        run: |
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/local-notifications@7 @fortawesome/fontawesome-free@6.5.2
+          echo '{ "appId": "com.jibon.focus", "appName": "FOCUS", "webDir": "www", "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_focus", "iconColor": "#D93659" } } }' > capacitor.config.json
+          # Font Awesome inside the app, so icons show without internet
+          mkdir -p www/vendor/fa
+          cp -r node_modules/@fortawesome/fontawesome-free/css node_modules/@fortawesome/fontawesome-free/webfonts www/vendor/fa/
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css#vendor/fa/css/all.min.css#' www/index.html
+
+      - name: Create Android project
+        run: |
+          npx --no-install cap add android
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n</manifest>#' $MANIFEST
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          npx --no-install cap sync android
+
+      # Finds YOUR icon (icons/icon-512.png, icon-512.png, icon-192.png ...) and uses it
+      # as the app icon on the home screen and as the picture inside notifications.
+      - name: Your app icon
+        run: |
+          ICON=""
+          for f in icons/icon-512.png icon-512.png icons/icon-192.png icon-192.png icons/apple-touch-icon.png apple-touch-icon.png; do
+            if [ -f "$f" ]; then ICON="$f"; break; fi
+          done
+          echo "Icon used: ${ICON:-none found}"
+          RES=android/app/src/main/res
+          DRAW=$RES/drawable
+          mkdir -p $DRAW
+          # small white symbol for the status bar (Android only allows one colour there)
+          cat > $DRAW/ic_stat_focus.xml <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+                android:pathData="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 Z M12,5 A7,7 0 1,0 12,19 A7,7 0 1,0 12,5 Z"/>
+            <path android:fillColor="#FFFFFFFF"
+                android:pathData="M12,9 A3,3 0 1,0 12,15 A3,3 0 1,0 12,9 Z"/>
+          </vector>
+          XML
+          if [ -n "$ICON" ]; then
+            # your logo inside every notification
+            cp "$ICON" $DRAW/focus_large.png
+            # your logo as the home-screen icon
+            for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+              D=${pair%%:*}; S=${pair##*:}
+              mkdir -p $RES/mipmap-$D
+              for name in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
+                if command -v convert >/dev/null 2>&1; then
+                  convert "$ICON" -resize ${S}x${S} $RES/mipmap-$D/$name
+                else
+                  cp "$ICON" $RES/mipmap-$D/$name
+                fi
+              done
+            done
+            rm -rf $RES/mipmap-anydpi-v26
+          fi
+
+      # ffmpeg is needed to convert your own sound files
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      # Four ringtones, each with its own file name:
+      #   task.*       -> task time        (raw name: task_alarm)
+      #   timer.*      -> timer            (raw name: timer_alarm)
+      #   stopwatch.*  -> stopwatch        (raw name: stopwatch_alarm)
+      #   schedule.*   -> schedule         (raw name: schedule_alarm)
+      # Upload your own file (mp3, wav, ogg or m4a) with that exact name and it is used.
+      # Any sound you do NOT upload gets a built-in sound instead.
+      - name: Sounds
+        run: |
+          RAW=android/app/src/main/res/raw
+          mkdir -p $RAW
+          pick() { for f in "$@"; do if [ -f "$f" ]; then echo "$f"; return; fi; done; }
+          convert_sound() {
+            NAME=$1; shift
+            SRC=$(pick "$@")
+            if [ -n "$SRC" ]; then
+              echo "$NAME sound: $SRC"
+              ffmpeg -y -loglevel error -i "$SRC" -t 30 -ar 22050 -ac 1 "$RAW/${NAME}_alarm.wav" || { rm -f "$RAW/${NAME}_alarm.wav"; echo "Could not convert $SRC, built-in $NAME sound is used"; }
+            else
+              echo "$NAME sound: built-in"
+            fi
+          }
+          convert_sound task task.wav task.mp3 task.ogg task.m4a alarm.wav alarm.mp3 alarm.ogg alarm.m4a
+          convert_sound timer timer.wav timer.mp3 timer.ogg timer.m4a
+          convert_sound stopwatch stopwatch.wav stopwatch.mp3 stopwatch.ogg stopwatch.m4a
+          convert_sound schedule schedule.wav schedule.mp3 schedule.ogg schedule.m4a
+          python3 - <<'PY'
+          import wave, struct, math, os
+          rate = 22050
+          RAW = 'android/app/src/main/res/raw/'
+
+          def save(name, frames):
+              w = wave.open(RAW + name, 'wb')
+              w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+              w.writeframes(bytes(frames)); w.close()
+
+          def length(frames):
+              return len(frames) / 2 / rate
+
+          def silence(frames, dur):
+              frames.extend(b'\x00\x00' * int(rate * dur))
+
+          def tone(frames, freq, dur, vol=0.6):
+              n = int(rate * dur)
+              for i in range(n):
+                  env = min(1, i / (rate * 0.01), (n - i) / (rate * 0.02))
+                  v = int(32767 * vol * env * math.sin(2 * math.pi * freq * i / rate))
+                  frames.extend(struct.pack('<h', v))
+
+          def bell(frames, freq, dur=0.9, vol=0.55):
+              n = int(rate * dur)
+              for i in range(n):
+                  t = i / rate
+                  env = math.exp(-4.2 * t) * min(1, i / (rate * 0.004))
+                  s = math.sin(2 * math.pi * freq * t) + 0.35 * math.sin(2 * math.pi * freq * 2.76 * t)
+                  frames.extend(struct.pack('<h', int(32767 * vol * env * s / 1.35)))
+
+          # task time: fast beep alarm
+          def build_task(frames):
+              while length(frames) < 30:
+                  for f in (988, 1318, 988, 1318):
+                      tone(frames, f, 0.16)
+                      silence(frames, 0.07)
+                  silence(frames, 0.55)
+
+          # timer: soft bell chime
+          def build_timer(frames):
+              while length(frames) < 20:
+                  for f in (1047, 1319, 1568, 2093):
+                      bell(frames, f, 0.6)
+                  bell(frames, 2093, 1.2)
+                  silence(frames, 1.2)
+
+          # stopwatch: rising three-pulse digital beep
+          def build_stopwatch(frames):
+              while length(frames) < 20:
+                  for f in (784, 988, 1175):
+                      tone(frames, f, 0.12)
+                      silence(frames, 0.05)
+                  tone(frames, 1568, 0.3)
+                  silence(frames, 0.9)
+
+          # schedule: gentle two-note ding-dong
+          def build_schedule(frames):
+              while length(frames) < 20:
+                  bell(frames, 784, 0.9)
+                  bell(frames, 587, 1.4)
+                  silence(frames, 1.6)
+
+          def make(name, builder):
+              if not os.path.exists(RAW + name):
+                  frames = bytearray()
+                  builder(frames)
+                  save(name, frames)
+
+          make('task_alarm.wav', build_task)
+          make('timer_alarm.wav', build_timer)
+          make('stopwatch_alarm.wav', build_stopwatch)
+          make('schedule_alarm.wav', build_schedule)
+          PY
+          ls -la $RAW
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee ../gradle.log
+          cp app/build/outputs/apk/debug/app-debug.apk ../FOCUS.apk
+
+      # If the build fails, the reason is shown at the top of the run page
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          if [ -f gradle.log ]; then
+            REASON=$(grep -A 15 "What went wrong" gradle.log | head -30)
+            [ -n "$REASON" ] || REASON=$(grep -iE "error|failed" gradle.log | head -20)
+            {
+              echo "## Why the build failed"
+              echo '```'
+              echo "$REASON"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            MSG=$(printf '%s' "$REASON" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Why the build failed::$MSG"
+          fi
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ github.run_number }}
+          name: FOCUS app (build ${{ github.run_number }})
+          body: Download FOCUS.apk below and install it on your phone.
+          files: FOCUS.apk
+          make_latest: true

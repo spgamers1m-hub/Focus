@@ -1953,3 +1953,21 @@ document.addEventListener("pointerdown", event => {
   target.appendChild(ripple);
   setTimeout(() => ripple.remove(), 650);
 }, { passive: true });
+
+/* ===== FOCUS — TIMER ON/OFF EFFECT ===== */
+(function () {
+  function syncFocusTimerFx() {
+    const display = document.getElementById("timerDisplay");
+    const card = display && display.closest(".glass-card");
+    if (!card) return;
+    const stopwatch = focusTimerMode === "stopwatch";
+    let state = "paused";
+    if (focusTimerInterval) state = "running";
+    else if (stopwatch ? focusStopwatchElapsed === 0 : focusSeconds === focusInitialSeconds) state = "ready";
+    else if (!stopwatch && focusSeconds === 0) state = "done";
+    if (card.dataset.fx !== state) card.dataset.fx = state;
+  }
+  document.addEventListener("click", () => setTimeout(syncFocusTimerFx, 50));
+  setInterval(syncFocusTimerFx, 500);
+  syncFocusTimerFx();
+})();

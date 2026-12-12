@@ -1723,3 +1723,68 @@ body {
   z-index: 50;
   pointer-events: none;
 }
+
+/* ===== FOCUS — TIMER ON/OFF EFFECT + CONTROLS UNDER THE TIMER ===== */
+
+/* Start / Pause / Reset right under the Countdown / Stopwatch buttons */
+.glass-card:has(> #timerDisplay) { display: flex; flex-direction: column; }
+.glass-card:has(> #timerDisplay) > div:last-child {
+  order: 1;
+  flex-wrap: nowrap !important;
+  margin-top: 18px !important;
+}
+.glass-card:has(> #timerDisplay) > div:last-child .btn {
+  flex: 1;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.glass-card:has(> #timerDisplay) > #customTimerSettings { order: 2; }
+.glass-card:has(> #timerDisplay) > #timerLap { order: 3; align-self: center; }
+.glass-card:has(> #timerDisplay) > #focusLapList { order: 4; }
+.glass-card:has(> #timerDisplay) > .glass { order: 5; }
+
+/* Status label under the digits */
+#timerDisplay::after {
+  content: "READY";
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  text-shadow: none;
+  color: var(--muted);
+}
+.glass-card[data-fx] { transition: border-color .5s ease, box-shadow .5s ease; }
+.glass-card[data-fx] #timerDisplay { transition: color .5s ease, text-shadow .5s ease, opacity .5s ease; }
+
+/* ON: glowing digits, breathing border */
+.glass-card[data-fx="running"] {
+  border-color: rgba(217,54,89,.55);
+  box-shadow: inset 0 0 0 1px rgba(217,54,89,.15), inset 0 0 36px rgba(217,54,89,.10);
+  animation: focusFxBreath 2.4s ease-in-out infinite;
+}
+.glass-card[data-fx="running"] #timerDisplay {
+  color: var(--text);
+  text-shadow: 0 0 18px rgba(217,54,89,.55);
+  animation: focusFxGlow 2.4s ease-in-out infinite;
+}
+.glass-card[data-fx="running"] #timerDisplay::after { content: "● RUNNING"; color: #ff5a78; }
+.glass-card[data-fx="running"] #timerStart { opacity: .45; }
+.glass-card[data-fx="running"] #timerPause { border-color: rgba(217,54,89,.6); }
+
+/* OFF: calm, dimmed digits */
+.glass-card[data-fx="paused"] #timerDisplay { opacity: .72; }
+.glass-card[data-fx="paused"] #timerDisplay::after { content: "❚❚ PAUSED"; }
+
+/* Countdown finished */
+.glass-card[data-fx="done"] #timerDisplay { color: #2ecc71; text-shadow: 0 0 18px rgba(46,204,113,.45); }
+.glass-card[data-fx="done"] #timerDisplay::after { content: "TIME'S UP"; color: #2ecc71; }
+
+@keyframes focusFxBreath {
+  0%, 100% { border-color: rgba(217,54,89,.35); }
+  50%      { border-color: rgba(217,54,89,.75); }
+}
+@keyframes focusFxGlow {
+  0%, 100% { text-shadow: 0 0 10px rgba(217,54,89,.30); }
+  50%      { text-shadow: 0 0 26px rgba(217,54,89,.70); }
+}
