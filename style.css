@@ -1788,3 +1788,190 @@ body {
   0%, 100% { text-shadow: 0 0 10px rgba(217,54,89,.30); }
   50%      { text-shadow: 0 0 26px rgba(217,54,89,.70); }
 }
+
+
+/* ===============================================
+   GYM ZONE — INDEPENDENT SECTION
+=============================================== */
+.gym-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+}
+.gym-summary > div {
+  padding: 14px 8px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: rgba(255,255,255,.045);
+  text-align: center;
+}
+.gym-summary strong { display:block; font-size:25px; }
+.gym-summary small { display:block; color:var(--muted); font-size:11px; margin-top:4px; }
+.gym-progress { margin-top:14px; }
+.gym-routine-list { display:grid; gap:10px; }
+.gym-exercise {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:14px;
+  border:1px solid var(--border);
+  border-radius:16px;
+  background:rgba(255,255,255,.035);
+  cursor:pointer;
+  transition:background .25s ease,border-color .25s ease;
+}
+.gym-exercise input { width:21px; height:21px; accent-color:#67c995; flex-shrink:0; }
+.gym-exercise-copy { display:grid; gap:4px; flex:1; min-width:0; }
+.gym-exercise-copy strong { font-size:14px; }
+.gym-exercise-copy small { color:var(--silver); font-size:12px; }
+.gym-exercise-copy em { color:var(--muted); font-size:11px; font-style:normal; line-height:1.45; }
+.gym-exercise.is-done { border-color:rgba(103,201,149,.55); background:rgba(103,201,149,.09); }
+.gym-exercise.is-done .gym-exercise-copy strong { color:var(--success); }
+.gym-check-mark { color:var(--success); font-weight:800; min-width:16px; }
+.gym-note {
+  margin-top:16px; padding:12px 14px; border-radius:13px;
+  background:rgba(255,255,255,.045); color:var(--muted);
+  font-size:12px; line-height:1.55;
+}
+@media (max-width:480px) {
+  .gym-summary strong { font-size:21px; }
+}
+
+
+/* ===============================================
+   NAMAZ SCHEDULE
+=============================================== */
+.namaz-bn { color: var(--muted); font-weight: 500; font-size: 12px; margin-left: 4px; }
+.namaz-next {
+  margin-left: 6px; padding: 2px 7px; border-radius: 999px;
+  font-size: 9px; letter-spacing: .8px; font-weight: 800;
+  color: #fff; background: #d93659; vertical-align: middle;
+}
+.gym-exercise input.namaz-time {
+  width: 118px; height: auto; accent-color: auto; flex-shrink: 0; padding: 8px 9px; border-radius: 10px;
+  border: 1px solid var(--border); background: rgba(255,255,255,.055);
+  color: var(--text); font: inherit; font-size: 12px; outline: none;
+  color-scheme: dark;
+}
+body.light-mode .namaz-time { color-scheme: light; }
+.namaz-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px; font-size: 11px; color: var(--muted); }
+.namaz-history { display: grid; gap: 8px; margin-top: 12px; }
+.namaz-day {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 13px; border: 1px solid var(--border); border-radius: 13px;
+  background: rgba(255,255,255,.035); font-size: 12px;
+}
+.namaz-day b { width: 48px; letter-spacing: .5px; }
+.namaz-day small { color: var(--muted); width: 30px; text-align: right; }
+.namaz-day.is-today { border-color: rgba(217,54,89,.5); }
+.namaz-day.is-full { border-color: rgba(103,201,149,.55); background: rgba(103,201,149,.09); }
+.namaz-dots { display: flex; gap: 8px; flex: 1; justify-content: center; }
+.namaz-dot {
+  width: 26px; height: 26px; border-radius: 50%; padding: 0;
+  border: 1.5px solid var(--border); background: transparent; cursor: pointer;
+  display: grid; place-items: center; transition: background .2s, border-color .2s;
+}
+.namaz-dot.on { background: #67c995; border-color: #67c995; }
+.namaz-dot.on::after { content: "✓"; color: #08150e; font-size: 13px; font-weight: 800; }
+@media (max-width: 480px) {
+  .gym-exercise input.namaz-time { width: 112px; }
+  .namaz-dots { gap: 5px; }
+  .namaz-dot { width: 22px; height: 22px; }
+}
+
+
+/* ===============================================
+   CARD BY CARD ZOOM IN / ZOOM OUT (stronger)
+=============================================== */
+/* 1) Scroll: each card zooms OUT (small + faded) when off-screen, pops IN with a little bounce */
+main .glass,#schedulePage .glass,#subjectsPage .glass,#focusPage .glass,
+#reportsPage .glass,#notesPage .glass,#namazPage .glass,#backupPage .glass,
+#achievementsPage .glass,#settingsPage .glass {
+  transform: scale(.86) translateY(22px);
+  opacity: .25;
+  transition: transform .45s ease, opacity .35s ease, border-color .25s ease, box-shadow .25s ease;
+}
+main .glass.focus-in-view,#schedulePage .glass.focus-in-view,#subjectsPage .glass.focus-in-view,
+#focusPage .glass.focus-in-view,#reportsPage .glass.focus-in-view,#notesPage .glass.focus-in-view,
+#namazPage .glass.focus-in-view,#backupPage .glass.focus-in-view,
+#achievementsPage .glass.focus-in-view,#settingsPage .glass.focus-in-view {
+  transform: none;
+  opacity: 1;
+  transition: transform .6s cubic-bezier(.34,1.45,.64,1), opacity .4s ease, border-color .25s ease, box-shadow .25s ease;
+}
+/* cards side by side / in a grid come in one after another */
+.stats-grid > .glass.focus-in-view:nth-child(2) { transition-delay: .07s; }
+.stats-grid > .glass.focus-in-view:nth-child(3) { transition-delay: .14s; }
+.stats-grid > .glass.focus-in-view:nth-child(4) { transition-delay: .21s; }
+.stats-grid > .glass.focus-in-view:nth-child(5) { transition-delay: .28s; }
+.stats-grid > .glass.focus-in-view:nth-child(6) { transition-delay: .35s; }
+.stats-grid > .glass.focus-in-view:nth-child(7) { transition-delay: .42s; }
+.stats-grid > .glass.focus-in-view:nth-child(n+8) { transition-delay: .49s; }
+
+/* 2) Page open: every inner card pops in one by one (zoom out -> zoom in) */
+.task-item { animation: none; }
+@keyframes zcPop {
+  0%   { opacity: 0; transform: scale(.72); }
+  60%  { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.zc-play .gym-exercise, .zc-play .gym-library-card, .zc-play .gym-week > div,
+.zc-play .gym-summary > div, .zc-play .namaz-day, .zc-play .growth-stats > div,
+.zc-play .task-item, .zc-play .calendar-date {
+  animation: zcPop .5s cubic-bezier(.34,1.4,.64,1) both;
+}
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(1) { animation-delay: 0s; }
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(2) { animation-delay: .07s; }
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(3) { animation-delay: .14s; }
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(4) { animation-delay: .21s; }
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(5) { animation-delay: .28s; }
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(6) { animation-delay: .35s; }
+.zc-play :is(.gym-exercise,.gym-library-card,.gym-week > div,.gym-summary > div,.namaz-day,.growth-stats > div,.task-item):nth-child(n+7) { animation-delay: .42s; }
+
+/* 3) Touch / hover: zoom OUT while pressed, zoom IN on hover */
+.glass.stat-card, .btn, .icon-btn, .task-item, .gym-exercise, .gym-library-card,
+.namaz-day, .gym-week > div, .calendar-date, .nav-item {
+  transition-property: transform, opacity, background, border-color, box-shadow;
+  transition-duration: .22s;
+}
+@media (hover: hover) {
+  .glass.stat-card:hover, .task-item:hover, .gym-library-card:hover, .gym-exercise:hover,
+  .btn:hover, .icon-btn:hover { transform: scale(1.04) !important; }
+}
+.glass.stat-card:active, .task-item:active, .gym-library-card:active, .gym-exercise:active,
+.namaz-day:active, .btn:active, .icon-btn:active, .calendar-date:active {
+  transform: scale(.93) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zc-play * { animation: none !important; }
+  .glass.stat-card:hover, .glass.stat-card:active { transform: none !important; }
+}
+
+
+/* ===============================================
+   ALL-IN-ONE GRAPH (Study + Namaz + Gym)
+=============================================== */
+.allg-wrap { margin-top: 14px; color: var(--text); }
+.allg-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.allg-dot { opacity: 0; transform-box: fill-box; transform-origin: center; animation: allgDot .45s ease-out forwards; }
+@keyframes allgDot { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+.allg-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+.allg-tile {
+  position: relative; padding: 12px 8px 10px; text-align: center;
+  border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,.04);
+}
+.allg-key { position: absolute; top: 8px; left: 9px; width: 8px; height: 8px; border-radius: 3px; }
+.allg-tile small { display: block; color: var(--muted); font-size: 11px; }
+.allg-tile strong { display: block; font-size: 22px; margin-top: 3px; }
+.allg-tile em { display: block; font-style: normal; color: var(--muted); font-size: 10px; margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { .allg-dot { animation: none; opacity: 1; } }
+
+/* FIX: task popup sits above the bottom navigation and blocks taps behind it */
+#taskModal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0,0,0,.65);
+}
+#taskModal > .glass { max-height: 90vh; overflow-y: auto; }

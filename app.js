@@ -171,6 +171,7 @@ function editFocusTask(id) {
   if (!task) return;
 
   editingTaskId = id;
+  setFocusModalTitle("Edit Study Task");
 
   getElement("taskTitle").value = task.title;
   getElement("taskSubject").value = task.subject;
@@ -229,14 +230,20 @@ function renderFocusTasks() {
     .filter(task => task.date === today)
     .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
 
+  container.classList.add("tasks-ready");
+
   if (!tasks.length) {
     container.innerHTML =
       '<p class="page-subtitle">No tasks yet. Add your first study task!</p>';
     return;
   }
 
-  container.classList.add("tasks-ready");
-  container.innerHTML = tasks.map(task => `
+  container.innerHTML = tasks.map(focusTaskCard).join("");
+}
+
+// ONE TASK CARD (Home + Schedule)
+function focusTaskCard(task) {
+  return `
     <div
       class="glass task-item ${task.completed ? "completed task-completed" : "task-pending"}"
       style="
@@ -296,7 +303,7 @@ function renderFocusTasks() {
       </button>
 
     </div>
-  `).join("");
+  `;
 }
 
 // SAFE TEXT
@@ -328,6 +335,14 @@ function updateFocusProgress() {
   const bar = getElement("dailyProgressBar");
   const completedCount = getElement("completedCount");
   const progressPercent = getElement("progressPercent");
+
+  const goal = getElement("goalPercent");
+  const donut = getElement("progressDonut");
+  if (goal) goal.textContent = percent + "%";
+  if (donut) {
+    donut.style.strokeDashoffset = String(301.59 * (1 - percent / 100));
+    donut.style.opacity = percent ? "1" : "0"; // no stray dot at 0%
+  }
 
   if (text) text.textContent = percent + "%";
   if (bar) bar.style.width = percent + "%";
@@ -598,16 +613,7 @@ function renderSelectedDateTasks() {
     <div style="display:grid;gap:12px;margin-top:15px">
       ${
         tasks.length
-          ? tasks.map(task => `
-            <div class="glass" style="padding:13px;border-radius:14px">
-              <strong>${escapeFocusText(task.title)}</strong>
-              <p class="page-subtitle">
-                ${escapeFocusText(task.subject)}
-                ${task.time ? " • " + escapeFocusText(task.time) : ""}
-              </p>
-              <p>${task.completed ? "Completed" : "Pending"}</p>
-            </div>
-          `).join("")
+          ? tasks.map(focusTaskCard).join("")
           : '<p class="page-subtitle">No tasks on this date.</p>'
       }
     </div>
@@ -1183,6 +1189,18 @@ async function requestFocusNotificationPermission() {
   return permission === "granted";
 }
 
+// Used by the Start button: asks if needed, never blocks the timer with an alert
+async function askFocusPermissionQuietly() {
+  try {
+    if (FocusNative.isNative) await FocusNative.requestPermission();
+    else if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission(); // don't wait for the answer
+    }
+  } catch (error) {
+    console.warn("FOCUS permission:", error);
+  }
+}
+
 let focusEndAt = 0;
 
 function startFocusTimer() {
@@ -1270,6 +1288,9 @@ function setFocusTimerMode(mode) {
   pauseFocusTimer();
   focusTimerMode = mode;
   focusStopwatchElapsed = 0;
+  focusLapCount = 0;
+  const laps = getElement("focusLapList");
+  if (laps) laps.innerHTML = "";
   focusInitialSeconds = 25 * 60;
   focusSeconds = mode === "countdown" ? focusInitialSeconds : 0;
   getElement("countdownMode")?.classList.toggle("btn-primary", mode === "countdown");
@@ -1445,13 +1466,20 @@ console.log("FOCUS Part 4 loaded successfully.");
 // =====================================
 
 // TASK MODAL
+function setFocusModalTitle(text) {
+  const heading = document.querySelector("#taskModal h2");
+  if (heading) heading.textContent = text;
+}
+
 function openFocusTaskModal() {
   editingTaskId = null;
 
   const form = getElement("taskForm");
   if (form) form.reset();
 
+  setFocusModalTitle("Add Study Task");
   getElement("taskTitle").value = "";
+  getElement("taskSubject").value = "";
   getElement("taskDate").value = getToday();
   getElement("taskTime").value = "";
 
@@ -1473,7 +1501,7 @@ getElement("addTaskBtn")?.addEventListener(
 );
 
 getElement("saveTaskBtn")?.addEventListener("click", () => {
-  const hasTime = !!getElement("taskTime")?.value;
+  const hasTime = !!getElement("taskTime")?.value && !!getElement("taskTitle")?.value.trim();
   saveFocusTaskForm();
   if (hasTime && (FocusNative.isNative || ("Notification" in window && Notification.permission === "default"))) {
     requestFocusNotificationPermission().then(checkFocusTaskReminders);
@@ -1581,6 +1609,7 @@ function calculateFocusStreak() {
 
   const display = getElement("streakCount");
   if (display) display.textContent = streak;
+  return streak;
 }
 
 // DASHBOARD
@@ -1796,7 +1825,7 @@ function createFocusTimerInterface() {
   `;
 
   getElement("timerStart")?.addEventListener(
-    "click", async () => { await requestFocusNotificationPermission(); startFocusTimer(); }
+    "click", async () => { await askFocusPermissionQuietly(); startFocusTimer(); }
   );
   getElement("timerLap")?.addEventListener("click", addFocusLap);
   getElement("saveFocusReminders")?.addEventListener("click", startFocusReminders);
@@ -1970,4 +1999,506 @@ document.addEventListener("pointerdown", event => {
   document.addEventListener("click", () => setTimeout(syncFocusTimerFx, 50));
   setInterval(syncFocusTimerFx, 500);
   syncFocusTimerFx();
+})();
+
+
+// ===============================================
+// NAMAZ SCHEDULE — 5 WAQT TIMES + DAILY TICK MARKS
+// ===============================================
+(function initNamazSchedule() {
+  const NAMAZ_KEY = "focus_namaz_v1";
+  const prayers = [
+    { id: "fajr",    name: "Fajr",    bn: "ফজর",    note: "Before sunrise",       time: "05:15" },
+    { id: "dhuhr",   name: "Dhuhr",   bn: "যোহর",   note: "After midday",         time: "12:00" },
+    { id: "asr",     name: "Asr",     bn: "আসর",    note: "Afternoon",            time: "15:30" },
+    { id: "maghrib", name: "Maghrib", bn: "মাগরিব", note: "Right after sunset",   time: "17:20" },
+    { id: "isha",    name: "Isha",    bn: "এশা",    note: "Night",                time: "18:40" }
+  ];
+
+  let state = { times: {}, done: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAMAZ_KEY) || "{}") || {};
+    state.times = saved.times || {};
+    state.done = saved.done || {};
+  } catch (error) {
+    console.warn("Namaz data could not be loaded:", error);
+  }
+
+  function save() {
+    try { localStorage.setItem(NAMAZ_KEY, JSON.stringify(state)); }
+    catch (error) { console.error("Namaz save failed:", error); }
+  }
+
+  function keyFor(date) {
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  }
+
+  function timeOf(p) { return state.times[p.id] || p.time; }
+
+  function fmt12(value) {
+    const [h, m] = (value || "00:00").split(":").map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+  }
+
+  function countDone(key) {
+    const day = state.done[key] || {};
+    return prayers.filter(p => day[p.id]).length;
+  }
+
+  function fullDayStreak() {
+    let streak = 0;
+    const d = new Date();
+    if (countDone(keyFor(d)) < prayers.length) d.setDate(d.getDate() - 1); // today may still be in progress
+    while (countDone(keyFor(d)) === prayers.length) {
+      streak++;
+      d.setDate(d.getDate() - 1);
+    }
+    return streak;
+  }
+
+  function nextPrayerId() {
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const today = state.done[keyFor(now)] || {};
+    const next = prayers.find(p => {
+      const [h, m] = timeOf(p).split(":").map(Number);
+      return !today[p.id] && h * 60 + m >= mins;
+    });
+    return next ? next.id : null;
+  }
+
+  function render() {
+    const host = document.getElementById("namazContent");
+    if (!host) return;
+
+    const now = new Date();
+    const today = keyFor(now);
+    const day = state.done[today] || {};
+    const doneCount = countDone(today);
+    const percent = Math.round(doneCount / prayers.length * 100);
+    const nextId = nextPrayerId();
+
+    const rows = prayers.map(p => {
+      const done = Boolean(day[p.id]);
+      return `
+        <div class="gym-exercise namaz-row ${done ? "is-done" : ""}">
+          <input type="checkbox" ${done ? "checked" : ""} data-namaz-check="${p.id}" aria-label="Mark ${p.name} as prayed">
+          <span class="gym-exercise-copy">
+            <strong>${p.name} <span class="namaz-bn">${p.bn}</span>
+              ${!done && p.id === nextId ? '<span class="namaz-next">NEXT</span>' : ""}</strong>
+            <small>${fmt12(timeOf(p))} • ${p.note}</small>
+          </span>
+          <input type="time" class="namaz-time" value="${timeOf(p)}" data-namaz-time="${p.id}" aria-label="${p.name} time">
+          <span class="gym-check-mark">${done ? "✓" : ""}</span>
+        </div>`;
+    }).join("");
+
+    const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    let history = "";
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = keyFor(d);
+      const dd = state.done[key] || {};
+      const n = countDone(key);
+      history += `
+        <div class="namaz-day ${n === prayers.length ? "is-full" : ""} ${i === 0 ? "is-today" : ""}">
+          <b>${i === 0 ? "Today" : weekdays[d.getDay()]}</b>
+          <div class="namaz-dots">
+            ${prayers.map(p => `<button type="button" class="namaz-dot ${dd[p.id] ? "on" : ""}" data-namaz-day="${key}" data-namaz-prayer="${p.id}" title="${p.name}" aria-label="${p.name} on ${key}"></button>`).join("")}
+          </div>
+          <small>${n}/${prayers.length}</small>
+        </div>`;
+    }
+
+    const weekTotal = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - i); return countDone(keyFor(d));
+    }).reduce((a, b) => a + b, 0);
+
+    host.innerHTML = `
+      <div class="gym-summary">
+        <div><strong>${doneCount}/${prayers.length}</strong><small>Prayed today</small></div>
+        <div><strong>${percent}%</strong><small>Today's marks</small></div>
+        <div><strong>${fullDayStreak()}</strong><small>Full-day streak</small></div>
+      </div>
+      <div class="progress-track gym-progress"><div class="progress-fill" style="width:${percent}%"></div></div>
+
+      <h3 style="margin-top:24px">Today's Prayers</h3>
+      <p class="page-subtitle" style="margin-top:6px">${now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} • Tick each prayer after you pray. Tap a time to change it.</p>
+      <div class="gym-routine-list" style="margin-top:14px">${rows}</div>
+
+      <h3 style="margin-top:26px">Last 7 Days</h3>
+      <p class="page-subtitle" style="margin-top:6px">${weekTotal} / ${prayers.length * 7} prayers marked this week. Tap a dot to fix a missed day.</p>
+      <div class="namaz-legend">${prayers.map(p => `<span>${p.name[0]} = ${p.name}</span>`).join("")}</div>
+      <div class="namaz-history">${history}</div>
+
+      <button class="btn" id="namazResetTimes" style="margin-top:18px">Reset times to default</button>
+      <p class="gym-note">Default times are approximate for Dhaka in winter. Adjust them to your local mosque timetable.</p>
+    `;
+
+    host.querySelectorAll("[data-namaz-check]").forEach(box => box.addEventListener("change", () => {
+      if (!state.done[today]) state.done[today] = {};
+      state.done[today][box.dataset.namazCheck] = box.checked;
+      save();
+      render();
+    }));
+
+    host.querySelectorAll("[data-namaz-time]").forEach(input => input.addEventListener("change", () => {
+      if (input.value) state.times[input.dataset.namazTime] = input.value;
+      save();
+      render();
+    }));
+
+    host.querySelectorAll("[data-namaz-day]").forEach(dot => dot.addEventListener("click", () => {
+      const k = dot.dataset.namazDay, id = dot.dataset.namazPrayer;
+      if (!state.done[k]) state.done[k] = {};
+      state.done[k][id] = !state.done[k][id];
+      save();
+      render();
+    }));
+
+    document.getElementById("namazResetTimes")?.addEventListener("click", () => {
+      state.times = {};
+      save();
+      render();
+    });
+  }
+
+  render();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  document.querySelectorAll('[data-page="namazPage"]').forEach(b => b.addEventListener("click", render));
+  const originalOpen = window.openFocusPage;
+  window.openFocusPage = function (pageId) {
+    const result = originalOpen.apply(this, arguments);
+    if (pageId === "namazPage") render();
+    return result;
+  };
+  console.log("FOCUS Namaz Schedule ready.");
+})();
+
+
+// ===============================================
+// CARD BY CARD ZOOM — play the pop-in whenever a page opens
+// ===============================================
+(function initZoomCards() {
+  function play(pageId) {
+    const page = document.getElementById(pageId);
+    if (!page) return;
+    page.classList.remove("zc-play");
+    void page.offsetWidth; // restart the animation
+    page.classList.add("zc-play");
+    clearTimeout(page._zcTimer);
+    page._zcTimer = setTimeout(() => page.classList.remove("zc-play"), 1400);
+  }
+
+  const originalShow = window.showFocusPage;
+  window.showFocusPage = function (pageId) {
+    const result = originalShow.apply(this, arguments);
+    play(pageId);
+    return result;
+  };
+
+  play("homePage");
+})();
+
+
+// ===============================================
+// ALL-IN-ONE GRAPH — Study + Namaz (last 7 days, % done)
+// ===============================================
+(function initAllGraph() {
+  const SERIES = [
+    { id: "study", name: "Study", color: "#d93659", dash: "" },
+    { id: "namaz", name: "Namaz", color: "#67c995", dash: "" }
+  ];
+
+  function readJSON(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function keyFor(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function collect() {
+    const namaz = (readJSON("focus_namaz_v1").done) || {};
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = keyFor(d);
+
+      const tasks = (FOCUS.data.tasks || []).filter(t => t.date === key);
+      const study = tasks.length ? Math.round(tasks.filter(t => t.completed).length / tasks.length * 100) : null;
+
+      const nDone = Object.values(namaz[key] || {}).filter(Boolean).length;
+      const namazPct = Math.round(nDone / 5 * 100);
+
+      days.push({ label: i === 0 ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" }), study, namaz: namazPct });
+    }
+    return days;
+  }
+
+  function buildChart(days) {
+    const W = 320, H = 170, L = 28, R = 10, T = 12, B = 28;
+    const pw = W - L - R, ph = H - T - B;
+    const x = i => L + (pw * i) / (days.length - 1);
+    const y = v => T + ph - (ph * v) / 100;
+
+    const grid = [0, 50, 100].map(v =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".14"/>` +
+      `<text x="${L - 6}" y="${y(v) + 3}" text-anchor="end" font-size="9" fill="currentColor" fill-opacity=".6">${v}%</text>`
+    ).join("");
+
+    const xl = days.map((d, i) =>
+      `<text x="${x(i)}" y="${H - 9}" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity=".6">${d.label}</text>`
+    ).join("");
+
+    const lines = SERIES.map((s, si) => {
+      let path = "", pen = false;
+      days.forEach((d, i) => {
+        const v = d[s.id];
+        if (v === null) { pen = false; return; }
+        path += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)} `;
+        pen = true;
+      });
+      const dots = days.map((d, i) => d[s.id] === null ? "" :
+        `<circle class="allg-dot" cx="${x(i).toFixed(1)}" cy="${y(d[s.id]).toFixed(1)}" r="3.4" fill="${s.color}" style="animation-delay:${si * 120 + i * 60}ms"><title>${s.name} • ${d.label}: ${d[s.id]}%</title></circle>`
+      ).join("");
+      return `<path class="allg-line" d="${path}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" ${s.dash ? `stroke-dasharray="${s.dash}"` : ""}/>${dots}`;
+    }).join("");
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="allg-svg" role="img" aria-label="Study and Namaz completion over the last 7 days">${grid}${xl}${lines}</svg>`;
+  }
+
+  function avg(days, id) {
+    const vals = days.map(d => d[id]).filter(v => v !== null);
+    return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+  }
+
+  function render() {
+    const reports = document.getElementById("reportsContent");
+    if (!reports) return;
+    let card = document.getElementById("allGraphCard");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "allGraphCard";
+      card.className = "glass graph-card";
+      card.style.cssText = "margin-bottom:22px;padding:18px";
+      reports.prepend(card);
+    }
+    const days = collect();
+    card.innerHTML = `
+      <h3>📈 My Progress — All in One</h3>
+      <p class="page-subtitle">Study and Namaz completed (%) over the last 7 days.</p>
+      <div class="allg-wrap">${buildChart(days)}</div>
+      <div class="allg-legend">
+        ${SERIES.map(s => {
+          const a = avg(days, s.id);
+          return `<div class="allg-tile"><span class="allg-key" style="background:${s.color}"></span><small>${s.name}</small><strong>${a === null ? "—" : a + "%"}</strong><em>7-day avg</em></div>`;
+        }).join("")}
+      </div>
+      <p class="gym-note" style="margin-top:12px">Study = tasks done ÷ tasks planned that day (days with no tasks are skipped). Namaz = prayers ticked out of 5.</p>`;
+  }
+
+  // keep it on top whenever Reports is rebuilt, and refresh when the page opens
+  const origReports = window.renderFocusReports;
+  window.renderFocusReports = function () {
+    const r = origReports.apply(this, arguments);
+    render();
+    return r;
+  };
+  const origShow = window.showFocusPage;
+  window.showFocusPage = function (pageId) {
+    const r = origShow.apply(this, arguments);
+    if (pageId === "reportsPage") render();
+    return r;
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+  render();
+})();
+
+
+// ===============================================
+// BACKUP & RESTORE (page was empty)
+// ===============================================
+function buildFocusBackup() {
+  const read = key => {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+  };
+  return JSON.stringify({
+    app: "FOCUS",
+    savedAt: new Date().toISOString(),
+    data: FOCUS.data,
+    namaz: read("focus_namaz_v1"),
+    reminders: read("focus_reminders")
+  });
+}
+
+function restoreFocusBackup(text) {
+  let backup;
+  try { backup = JSON.parse(text); } catch (e) { backup = null; }
+  if (!backup || backup.app !== "FOCUS" || !backup.data || !Array.isArray(backup.data.tasks)) {
+    showMessage("This is not a valid FOCUS backup.");
+    return;
+  }
+  if (!confirm("Replace all current data with this backup?")) return;
+
+  const data = backup.data;
+  const match = (value, pattern) => (pattern.test(value || "") ? value : "");
+
+  FOCUS.data.tasks = data.tasks
+    .filter(task => task && typeof task.title === "string")
+    .map((task, i) => ({
+      id: String(task.id || "").replace(/[^\w-]/g, "") || `${Date.now()}-${i}`,
+      title: task.title,
+      subject: String(task.subject || "General"),
+      date: match(task.date, /^\d{4}-\d{2}-\d{2}$/) || getToday(),
+      time: match(task.time, /^\d{2}:\d{2}$/),
+      completed: task.completed === true,
+      createdAt: String(task.createdAt || "")
+    }));
+  if (Array.isArray(data.subjects)) FOCUS.data.subjects = data.subjects.map(String);
+  FOCUS.data.notes = String(data.notes || "");
+  if (data.settings) FOCUS.data.settings.theme = data.settings.theme === "light" ? "light" : "dark";
+  saveFocusData();
+
+  if (backup.namaz) {
+    const times = {};
+    Object.entries(backup.namaz.times || {}).forEach(([id, time]) => {
+      if (/^\d{2}:\d{2}$/.test(time)) times[id] = time;
+    });
+    localStorage.setItem("focus_namaz_v1", JSON.stringify({ times, done: backup.namaz.done || {} }));
+  }
+  if (backup.reminders) localStorage.setItem("focus_reminders", JSON.stringify(backup.reminders));
+
+  showMessage("Backup restored!");
+  location.reload();
+}
+
+function createFocusBackupInterface() {
+  const host = getElement("backupContent");
+  if (!host) return;
+
+  host.innerHTML = `
+    <h3>Backup</h3>
+    <p class="page-subtitle">Copy the backup text and keep it somewhere safe (Drive, Messenger, Notes).</p>
+    <button type="button" class="btn btn-primary" id="backupCopyBtn" style="margin-top:12px">Copy Backup</button>
+    <h3 style="margin-top:26px">Restore</h3>
+    <p class="page-subtitle">Paste your backup text below, then tap Restore.</p>
+    <textarea class="textarea" id="backupText" placeholder="Paste backup here..." style="margin-top:12px"></textarea>
+    <button type="button" class="btn" id="backupRestoreBtn" style="margin-top:12px">Restore</button>
+  `;
+
+  getElement("backupCopyBtn").addEventListener("click", async () => {
+    const text = buildFocusBackup();
+    const box = getElement("backupText");
+    try {
+      await navigator.clipboard.writeText(text);
+      showMessage("Backup copied! Paste it somewhere safe.");
+    } catch (e) {
+      box.value = text;
+      box.select();
+      const copied = document.execCommand("copy");
+      showMessage(copied ? "Backup copied!" : "Select all the text in the box and copy it.");
+    }
+  });
+
+  getElement("backupRestoreBtn").addEventListener("click", () => {
+    restoreFocusBackup(getElement("backupText").value.trim());
+  });
+}
+
+// ===============================================
+// ACHIEVEMENTS (page was empty)
+// ===============================================
+function longestFocusStreak() {
+  const days = [...new Set(FOCUS.data.tasks.filter(t => t.completed).map(t => t.date))].sort();
+  let best = 0, run = 0, previous = null;
+  days.forEach(day => {
+    const value = Date.parse(day + "T00:00:00Z");
+    run = previous !== null && value - previous === 86400000 ? run + 1 : 1;
+    previous = value;
+    best = Math.max(best, run);
+  });
+  return best;
+}
+
+function renderFocusAchievements() {
+  const host = getElement("achievementsContent");
+  if (!host) return;
+
+  const done = FOCUS.data.tasks.filter(t => t.completed).length;
+  const streak = longestFocusStreak();
+  let namazDays = 0;
+  try {
+    const namaz = JSON.parse(localStorage.getItem("focus_namaz_v1") || "{}");
+    namazDays = Object.values(namaz.done || {})
+      .filter(day => Object.values(day).filter(Boolean).length === 5).length;
+  } catch (e) {}
+
+  const list = [
+    ["First Step", "Complete 1 task", done, 1],
+    ["Getting Serious", "Complete 10 tasks", done, 10],
+    ["Hard Worker", "Complete 50 tasks", done, 50],
+    ["Century", "Complete 100 tasks", done, 100],
+    ["3 Day Streak", "Study 3 days in a row", streak, 3],
+    ["One Week Strong", "Study 7 days in a row", streak, 7],
+    ["Unstoppable", "Study 30 days in a row", streak, 30],
+    ["Full Namaz Day", "Tick all 5 prayers in a day", namazDays, 1]
+  ];
+
+  host.innerHTML = list.map(([name, info, value, goal]) => `
+    <div class="glass" style="padding:15px;border-radius:15px;margin-bottom:12px">
+      <strong>${value >= goal ? "🏆" : "🔒"} ${name}</strong>
+      <p class="page-subtitle">${info} — ${Math.min(value, goal)}/${goal}</p>
+      <div class="progress-track" style="margin-top:10px">
+        <div class="progress-fill" style="width:${Math.min(100, value / goal * 100)}%"></div>
+      </div>
+    </div>
+  `).join("");
+}
+
+(function initExtraPages() {
+  createFocusBackupInterface();
+  renderFocusAchievements();
+
+  const origShow = window.showFocusPage;
+  window.showFocusPage = function (pageId) {
+    const result = origShow.apply(this, arguments);
+    if (pageId === "achievementsPage") renderFocusAchievements();
+    return result;
+  };
+})();
+
+// ===============================================
+// NEW DAY: refresh if the app stays open past midnight
+// ===============================================
+(function initDayRollover() {
+  let lastDay = getToday();
+  function check() {
+    const today = getToday();
+    if (today === lastDay) return;
+    if (selectedStudyDate === lastDay) {
+      selectedStudyDate = today;
+      calendarDate = new Date();
+    }
+    lastDay = today;
+    updateDailyQuote();
+    refreshFocusUI();
+  }
+  setInterval(check, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+})();
+
+// ===============================================
+// ANDROID BACK BUTTON (needs the @capacitor/app plugin)
+// ===============================================
+(function initAndroidBack() {
+  const App = FocusNative.isNative && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (!App) return;
+  App.addListener("backButton", () => {
+    const modal = getElement("taskModal");
+    if (modal && !modal.hidden) closeFocusTaskModal();
+    else if (currentFocusPage !== "homePage") goFocusBack();
+    else App.exitApp();
+  });
 })();
