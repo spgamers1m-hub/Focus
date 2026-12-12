@@ -1685,3 +1685,41 @@ button, .nav-item, .calendar-date, .task-item, a { touch-action: manipulation; }
     transform: none !important; opacity: 1 !important;
   }
 }
+
+
+/* =================================
+   FOCUS — POSITION FIXES
+   Spacing and safe areas only. No colors, fonts, cards or icons changed.
+================================= */
+
+:root {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+/* Header starts below the phone status bar */
+.app {
+  padding-top: calc(20px + var(--sat));
+}
+
+/* Last card stops above the bottom navigation */
+body {
+  padding-bottom: calc(125px + var(--sab));
+}
+
+/* Navigation sits above the gesture bar */
+.bottom-nav {
+  bottom: calc(12px + var(--sab)) !important;
+}
+
+/* Solid strip under the navigation so page content cannot show through the gap */
+.safe-bottom-fill {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(12px + var(--sab));
+  background: var(--bg);
+  z-index: 50;
+  pointer-events: none;
+}

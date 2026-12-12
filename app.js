@@ -885,13 +885,17 @@ const FocusNative = (() => {
     }
   }
 
-  // ----- Two different ringtones -----
-  // task time  -> task_alarm.wav   (beep alarm)
-  // timer / stopwatch -> timer_alarm.wav (bell chime)
+  // ----- Four different ringtones -----
+  // task time          -> task_alarm.wav
+  // countdown timer    -> timer_alarm.wav
+  // stopwatch          -> stopwatch_alarm.wav
+  // repeating reminder -> schedule_alarm.wav
   // Android lets each notification channel carry its own sound.
   const CHANNELS = {
-    task:  { id: "focus_task_v1",  name: "FOCUS Task Alarm",  sound: "task_alarm.wav",  description: "Rings at your scheduled task time" },
-    timer: { id: "focus_timer_v1", name: "FOCUS Timer Alert", sound: "timer_alarm.wav", description: "Rings when the timer or stopwatch reaches its time" }
+    task:      { id: "focus_task_v2",      name: "FOCUS Task Alarm",      sound: "task_alarm.wav",      description: "Rings at your scheduled task time" },
+    timer:     { id: "focus_timer_v2",     name: "FOCUS Timer Alert",     sound: "timer_alarm.wav",     description: "Rings when the countdown timer ends" },
+    stopwatch: { id: "focus_stopwatch_v2", name: "FOCUS Stopwatch Alert", sound: "stopwatch_alarm.wav", description: "Rings at each stopwatch milestone" },
+    schedule:  { id: "focus_schedule_v2",  name: "FOCUS Schedule Alert",  sound: "schedule_alarm.wav",  description: "Rings for your repeating reminders" }
   };
   let channelReady = null;
 
@@ -903,7 +907,9 @@ const FocusNative = (() => {
     if (!LN || !LN.createChannel) return Promise.resolve();
     if (!channelReady) {
       channelReady = (async () => {
-        try { await LN.deleteChannel({ id: "focus_alarm_v1" }); } catch (e) {}
+        for (const oldId of ["focus_alarm_v1", "focus_task_v1", "focus_timer_v1"]) {
+          try { await LN.deleteChannel({ id: oldId }); } catch (e) {}
+        }
         for (const kind of Object.keys(CHANNELS)) {
           const c = CHANNELS[kind];
           try {
@@ -997,7 +1003,7 @@ const FocusNative = (() => {
           title: "Stopwatch: " + (k * STOPWATCH_STEP_MIN) + " minutes",
           body: "You have focused for " + (k * STOPWATCH_STEP_MIN) + " minutes. Keep going!",
           schedule: { at: new Date(at), allowWhileIdle: true },
-          ...alarmFields("timer")
+          ...alarmFields("stopwatch")
         });
       }
       await cancelIds(Array.from({ length: STOPWATCH_COUNT }, (_, i) => STOPWATCH_BASE + i));
@@ -1021,6 +1027,7 @@ const FocusNative = (() => {
   async function scheduleReminders(minutes, message) {
     if (!LN || !(await hasPermission())) return;
     await cancelReminders();
+    await ensureAlarmChannel();
     const now = Date.now();
     const list = [];
     for (let i = 0; i < REMINDER_COUNT; i++) {
@@ -1028,7 +1035,8 @@ const FocusNative = (() => {
         id: REMINDER_BASE + i,
         title: "FOCUS reminder",
         body: message,
-        schedule: { at: new Date(now + (i + 1) * minutes * 60000), allowWhileIdle: true }
+        schedule: { at: new Date(now + (i + 1) * minutes * 60000), allowWhileIdle: true },
+        ...alarmFields("schedule")
       });
     }
     try { await schedule(list); } catch (e) { console.warn("FOCUS reminders:", e); }
@@ -1042,7 +1050,7 @@ const FocusNative = (() => {
       await schedule([{
         id: instantId, title, body,
         schedule: { at: new Date(Date.now() + 1000) },
-        ...(ring ? alarmFields(ring === "timer" ? "timer" : "task") : {})
+        ...(ring ? alarmFields(CHANNELS[ring] ? ring : "task") : {})
       }]);
       return true;
     } catch (e) {
@@ -1696,13 +1704,15 @@ function createFocusTimerInterface() {
       </h1>
 
       <div style="display:flex;gap:10px;
-        justify-content:center;flex-wrap:wrap">
+        justify-content:center">
 
-        <button class="btn btn-primary" id="countdownMode">
+        <button class="btn btn-primary" id="countdownMode"
+          style="flex:1;padding-left:10px;padding-right:10px">
           Countdown
         </button>
 
-        <button class="btn" id="stopwatchMode">
+        <button class="btn" id="stopwatchMode"
+          style="flex:1;padding-left:10px;padding-right:10px">
           Stopwatch
         </button>
       </div>
@@ -1740,11 +1750,11 @@ function createFocusTimerInterface() {
         </p>
 
         <div style="display:flex;gap:8px;
-          justify-content:center;flex-wrap:wrap">
+          justify-content:center">
 
-          <button class="btn" data-preset="25">25 Min</button>
-          <button class="btn" data-preset="45">45 Min</button>
-          <button class="btn" data-preset="60">60 Min</button>
+          <button class="btn" data-preset="25" style="flex:1;padding-left:8px;padding-right:8px">25 Min</button>
+          <button class="btn" data-preset="45" style="flex:1;padding-left:8px;padding-right:8px">45 Min</button>
+          <button class="btn" data-preset="60" style="flex:1;padding-left:8px;padding-right:8px">60 Min</button>
         </div>
       </div>
 
