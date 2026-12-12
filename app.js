@@ -1830,3 +1830,163 @@ document.addEventListener("pointerdown", event => {
   target.appendChild(ripple);
   setTimeout(() => ripple.remove(), 650);
 }, { passive: true });
+// ===== FOCUS UPDATE: calendar marks + growth (replaces the old calendar function) =====
+function renderFocusCalendar() {
+  const grid = getElement("calendarGrid");
+  const title = getElement("calendarTitle");
+
+  if (!grid || !title) return;
+
+  const year = calendarDate.getFullYear();
+  const month = calendarDate.getMonth();
+
+  title.textContent = calendarDate.toLocaleDateString(
+    "en-US",
+    { month: "long", year: "numeric" }
+  );
+  let todayButton = getElement("focusCalendarToday");
+  if (!todayButton && title.parentElement) {
+    todayButton = document.createElement("button");
+    todayButton.id = "focusCalendarToday";
+    todayButton.type = "button";
+    todayButton.className = "btn";
+    todayButton.textContent = "Today";
+    title.insertAdjacentElement("afterend", todayButton);
+    todayButton.addEventListener("click", () => {
+      calendarDate = new Date();
+      selectedStudyDate = getToday();
+      renderFocusCalendar();
+      renderSelectedDateTasks();
+    });
+  }
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const totalDays = new Date(year, month + 1, 0).getDate();
+
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  let html = weekdays.map(day =>
+    `<div class="calendar-day-label">${day}</div>`
+  ).join("");
+
+  for (let i = 0; i < firstDay; i++) {
+    html += `<div class="calendar-empty"></div>`;
+  }
+
+  const today0 = getToday();
+
+  for (let day = 1; day <= totalDays; day++) {
+    const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+    const dayTasks = FOCUS.data.tasks.filter(task => task.date === date);
+    const doneCount = dayTasks.filter(task => task.completed).length;
+
+    let mark = "";
+    if (dayTasks.length) {
+      if (doneCount === dayTasks.length) mark = "done";
+      else if (doneCount > 0) mark = "part";
+      else if (date < today0) mark = "miss";
+      else mark = "plan";
+    }
+
+    const selected = selectedStudyDate === date;
+    const today = today0 === date;
+
+    html += `
+      <button
+        type="button"
+        class="calendar-date ${selected ? "selected" : ""} ${today ? "today" : ""} ${mark ? "mark-" + mark : ""}"
+        onclick="selectFocusDate('${date}')"
+        aria-label="${date}${dayTasks.length ? `, ${doneCount} of ${dayTasks.length} done` : ""}"
+      >
+        <span class="calendar-num">${day}</span>
+        ${mark === "done" ? '<i class="fa-solid fa-check calendar-check"></i>' : mark ? '<span class="calendar-dot"></span>' : ""}
+      </button>
+    `;
+  }
+
+  grid.innerHTML = html;
+  renderFocusCalendarGrowth(year, month);
+}
+
+function renderFocusCalendarGrowth(year, month) {
+  const grid = getElement("calendarGrid");
+  if (!grid) return;
+
+  const prefix = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}-`;
+  const stats = (y, m) => {
+    const tasks = FOCUS.data.tasks.filter(task => task.date && task.date.startsWith(prefix(y, m)));
+    const done = tasks.filter(task => task.completed);
+    return { total: tasks.length, done: done.length, days: new Set(done.map(task => task.date)).size };
+  };
+
+  const current = stats(year, month);
+  const previous = month === 0 ? stats(year - 1, 11) : stats(year, month - 1);
+
+  const rate = current.total ? Math.round(current.done / current.total * 100) : 0;
+  const prevRate = previous.total ? Math.round(previous.done / previous.total * 100) : 0;
+  const change = rate - prevRate;
+
+  let growthText = "No data last month";
+  let growthClass = "flat";
+  if (previous.total) {
+    if (change > 0) { growthText = `▲ ${change}% better than last month`; growthClass = "up"; }
+    else if (change < 0) { growthText = `▼ ${Math.abs(change)}% lower than last month`; growthClass = "down"; }
+    else { growthText = "Same as last month"; }
+  }
+
+  let box = getElement("focusCalendarGrowth");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "focusCalendarGrowth";
+    box.className = "calendar-growth";
+    grid.insertAdjacentElement("afterend", box);
+  }
+
+  box.innerHTML = `
+    <div class="calendar-legend">
+      <span><i class="lg lg-done"></i>All done</span>
+      <span><i class="lg lg-part"></i>Some done</span>
+      <span><i class="lg lg-miss"></i>Missed</span>
+      <span><i class="lg lg-plan"></i>Planned</span>
+    </div>
+    <div class="growth-stats">
+      <div><b>${current.done}/${current.total}</b><small>Tasks done</small></div>
+      <div><b>${rate}%</b><small>Completion</small></div>
+      <div><b>${current.days}</b><small>Active days</small></div>
+    </div>
+    <div class="growth-trend ${growthClass}">${growthText}</div>
+  `;
+}
+
+// ===== FOCUS UPDATE: scroll zoom in / out =====
+(function initFocusScrollZoom() {
+  const pending = () => document.querySelectorAll(".glass:not([data-zoom])");
+
+  if (!("IntersectionObserver" in window)) {
+    document.querySelectorAll(".glass").forEach(card => card.classList.add("focus-in-view"));
+    return;
+  }
+
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      entry.target.classList.toggle("focus-in-view", entry.isIntersecting);
+    });
+  }, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+
+  const observeAll = () => pending().forEach(card => {
+    card.dataset.zoom = "1";
+    observer.observe(card);
+  });
+
+  observeAll();
+
+  let queued = false;
+  new MutationObserver(mutations => {
+    if (queued) return;
+    const addedElement = mutations.some(m => Array.from(m.addedNodes).some(n => n.nodeType === 1));
+    if (!addedElement) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; observeAll(); });
+  }).observe(document.body, { childList: true, subtree: true });
+})();
